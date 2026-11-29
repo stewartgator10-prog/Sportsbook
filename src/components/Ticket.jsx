@@ -4,6 +4,14 @@ import { characterOf } from '../lib/characters.js';
 import { potentialPayout } from './ticket-math.js';
 
 const STAMP = { won: 'CASHED', lost: 'LOST', push: 'PUSH', void: 'VOID' };
+
+// "0-6, 2:00 - 2nd" on "Saints @ Bengals" → "Saints 0, Bengals 6 · 2:00 - 2nd"
+export function liveNote(note, eventLabel) {
+  const m = /^(\d+)-(\d+),\s*(.*)$/.exec(note || '');
+  const [away, home] = String(eventLabel || '').split(' @ ').map((t) => t.split(' ').slice(-1)[0]);
+  if (!m || !away || !home) return note;
+  return `${away} ${m[1]}, ${home} ${m[2]} · ${m[3]}`;
+}
 const LEG_MARK = { won: '✓', lost: '✗', push: '–', void: '–', pending: '' };
 
 // A paper bet ticket. Settles with a rubber stamp; friends can react to it.
@@ -63,7 +71,7 @@ export default function Ticket({ bet, legs, owner, players, reactions = [], meId
                     </b>
                   )}
                 </span>
-                {l.live && l.live_note && l.status !== 'void' && <span className="leg-live">🔴 Bet live at {l.live_note}</span>}
+                {l.live && l.live_note && l.status !== 'void' && <span className="leg-live">🔴 Bet live at {liveNote(l.live_note, l.event_label)}</span>}
                 {l.void_reason && <span className="leg-void">📉 Line moved: {l.void_reason} before this went in. Leg voided.</span>}
               </span>
               <span className="leg-odds">{fmtAm(l.american_odds)}</span>
