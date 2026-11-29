@@ -9,6 +9,7 @@ import { useMedia } from '../hooks/useMedia.js';
 import { api, getSeat, saveSeat, forgetSeat } from '../lib/api.js';
 import { fmtBucks } from '../lib/format.js';
 import { LIVE_RESETS } from '../lib/sports.js';
+import { onSlate } from '../lib/day.js';
 import { CHARACTERS } from '../lib/characters.js';
 import Track from '../components/Track.jsx';
 import Board, { PropCard } from '../components/Board.jsx';
@@ -319,7 +320,7 @@ export default function Room() {
   const myTickets = Object.values(r.bets)
     .filter((b) => b.player_id === me?.id)
     .sort((a, b) => (b.status === 'pending') - (a.status === 'pending') || new Date(b.created_at) - new Date(a.created_at));
-  const openProps = Object.values(r.markets).filter((m) => m.status === 'open' && m.game_id && games[m.game_id]);
+  const openProps = Object.values(r.markets).filter((m) => m.status === 'open' && m.game_id && games[m.game_id] && onSlate(r.room, games[m.game_id]));
 
   const trackPanel = (
     <div className="track-panel">
@@ -417,6 +418,7 @@ export default function Room() {
                 live={liveByGame}
                 onGoLive={me && !closed && !frozen ? goLive : null}
                 going={going}
+                room={r.room}
               />
               {openProps.length > 0 && (
                 <div className="specials">

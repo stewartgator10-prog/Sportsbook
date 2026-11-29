@@ -3,6 +3,7 @@ import { fmtAm, fmtKickoff, fmtPoint } from '../lib/format.js';
 import { sportByKey, LIVE_SPORTS } from '../lib/sports.js';
 import PlayerProps from './PlayerProps.jsx';
 import { splitTeam } from '../lib/teams.js';
+import { onSlate } from '../lib/day.js';
 
 export function gameLeg(game, market, outcome) {
   const label =
@@ -198,20 +199,20 @@ export function PropCard({ market, game, selected, onPick, now }) {
   );
 }
 
-export default function Board({ sports, games, markets, selected, onPick, demo, syncing, now, live = {}, onGoLive, going }) {
+export default function Board({ sports, games, markets, selected, onPick, demo, syncing, now, live = {}, onGoLive, going, room = null }) {
   const [sport, setSport] = useState('all');
   const [showProps, setShowProps] = useState(null);
   const [showPlayers, setShowPlayers] = useState(null);
   const list = useMemo(() => {
     const all = Object.values(games).filter(
-      (g) => sports.includes(g.sport_key) && !g.completed && new Date(g.commence_time).getTime() > now - 5 * 3600_000,
+      (g) => sports.includes(g.sport_key) && !g.completed && new Date(g.commence_time).getTime() > now - 5 * 3600_000 && onSlate(room, g),
     );
     const hasReal = new Set(all.filter((g) => !g.is_demo).map((g) => g.sport_key));
     return all
       .filter((g) => !(g.is_demo && hasReal.has(g.sport_key)))
       .filter((g) => sport === 'all' || g.sport_key === sport)
       .sort((a, b) => new Date(a.commence_time) - new Date(b.commence_time));
-  }, [games, sports, sport, now]);
+  }, [games, sports, sport, now, room]);
 
   const propsByGame = {};
   const specials = [];
@@ -233,6 +234,7 @@ export default function Board({ sports, games, markets, selected, onPick, demo, 
           </button>
         ))}
       </div>
+      {room?.games_from && <p className="slate-note">📅 Today&apos;s games only</p>}
       {demo && (
         <p className="notice">Demo lines: the host hasn't connected live odds yet. Everything still works, and games finish 45 minutes after they start.</p>
       )}
@@ -248,8 +250,12 @@ export default function Board({ sports, games, markets, selected, onPick, demo, 
 
       {list.length === 0 && (
         <div className="empty">
-          <p>{syncing ? 'Loading the board…' : 'No games on the board for these sports right now.'}</p>
-          {!syncing && <p className="muted">The host can add more sports or post room specials from the Host tab.</p>}
+          <p>{syncing ? 'Loading the board…' : room?.games_from ? 'That’s today’s whole slate for these sports.' : 'No games on the board for these sports right now.'}</p>
+          {!syncing && (
+            <p className="muted">
+              {room?.games_from ? 'This room plays today’s games only. Start a new room tomorrow for the next slate.' : 'The host can add more sports or post room specials from the Host tab.'}
+            </p>
+          )}
         </div>
       )}
 

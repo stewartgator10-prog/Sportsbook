@@ -1025,3 +1025,6 @@ body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--gr
   border-radius: 99px; background: var(--hot); color: #fff; font-size: 0.7rem; font-weight: 700;
   display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--ink);
 }
+
+/* ── Game day ── */
+.slate-note { margin: 0 0 10px; color: var(--muted); font-size: 0.85rem; }

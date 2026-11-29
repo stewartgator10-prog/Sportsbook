@@ -41,6 +41,10 @@ After changing a variable, redeploy (functions only read variables at deploy tim
 
 Every 2 minutes while bets ride on games in progress: ESPN's free scoreboard (live scores and finals), then Sports Game Odds near the end of a game, then The Odds API (a 1-credit live check, and a 2-credit final call only when a game has dropped off the live list). Moneylines, spreads and totals are graded by math. Player TD props and game props are graded by Claude Haiku from the play-by-play, and settle on their own only when Haiku is confident and no second source disagrees; anything else goes to the host's Live games card with Haiku's suggestion. The host can also enter a final score for any game.
 
+## One game night per room
+
+Every room is today's games only: the creator's local midnight to midnight, set when the room opens (US Eastern if that call never lands). The board, host pickers, Auto Calls and bots stick to that slate, and a database trigger refuses any bet on a game outside it. A room with no game day (`games_from` null) sees every game, which a future season-long mode can use.
+
 ## Live betting and same-game parlays
 
 - **Live windows (NFL and college football):** once a game kicks off, each player gets 5 live resets for it. A reset (`POST /api/live`) pulls that game's current lines from The Odds API (3 credits, reused free if the game was refreshed in the last 20 s) plus live TD scorer odds from Sports Game Odds for NFL, then opens a 90-second window where everyone in the room can bet the game.

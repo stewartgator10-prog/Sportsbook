@@ -4,6 +4,7 @@ import { api, saveSeat } from '../lib/api.js';
 import { SPORTS } from '../lib/sports.js';
 import { CHARACTERS, preloadSprites } from '../lib/characters.js';
 import CharacterPicker from '../components/CharacterPicker.jsx';
+import { todayBounds } from '../lib/day.js';
 import { useToast } from '../components/Toasts.jsx';
 
 function HostForm() {
@@ -21,7 +22,11 @@ function HostForm() {
     setBusy(true);
     try {
       const r = await api.createRoom({ roomName, nickname, avatar, sports, startingBank: bank });
-      saveSeat(r.code, { playerId: r.player_id, secret: r.secret });
+      const seat = { playerId: r.player_id, secret: r.secret };
+      saveSeat(r.code, seat);
+      // A room is one game night: today's slate in this device's time zone.
+      const day = todayBounds();
+      await api.setGameDay(seat, day.from, day.until);
       nav(`/r/${r.code}`);
     } catch (err) {
       toast(err.message, 'error');
@@ -60,6 +65,7 @@ function HostForm() {
           ))}
         </div>
       </fieldset>
+      <p className="hint">A room is one game night: the board shows today&apos;s games.</p>
       <button className="btn btn-go big" disabled={busy || !nickname.trim() || !sports.length}>
         {busy ? 'Opening…' : 'Open the room'}
       </button>
@@ -89,6 +95,8 @@ function SoloForm() {
       });
       const seat = { playerId: r.player_id, secret: r.secret };
       saveSeat(r.code, seat);
+      const day = todayBounds();
+      await api.setGameDay(seat, day.from, day.until);
       for (const persona of BOT_ORDER.slice(0, bots)) await api.addBot(seat, persona);
       await api.setAutoCalls(seat, true);
       nav(`/r/${r.code}`);
@@ -100,7 +108,7 @@ function SoloForm() {
   return (
     <form className="panel solo" onSubmit={submit}>
       <h2>Play solo</h2>
-      <p className="muted">Take on computer players run by Claude. They bet, answer Quick Calls, throw items and talk trash.</p>
+      <p className="muted">Take on computer players run by Claude on today&apos;s games. They bet, answer Quick Calls, throw items and talk trash.</p>
       <label className="field">
         <span>Your nickname</span>
         <input value={nickname} maxLength={20} onChange={(e) => setNickname(e.target.value)} required />

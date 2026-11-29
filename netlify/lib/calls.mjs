@@ -314,7 +314,7 @@ export async function runRoomCalls(sb, room, { generate = true } = {}) {
   if (answerable) return out;
 
   const since = new Date(Date.now() - 5 * 3600_000).toISOString();
-  const { data: games } = await sb
+  let gq = sb
     .from('bbc_games')
     .select('*')
     .in('sport_key', sports)
@@ -322,6 +322,8 @@ export async function runRoomCalls(sb, room, { generate = true } = {}) {
     .eq('is_demo', false)
     .lte('commence_time', new Date().toISOString())
     .gte('commence_time', since);
+  if (room.games_from) gq = gq.gte('commence_time', room.games_from).lt('commence_time', room.games_until); // today's slate only
+  const { data: games } = await gq;
   if (!games?.length) return out;
   const { data: legs } = await sb.from('bbc_bet_legs').select('game_id').eq('room_id', room.id).eq('status', 'pending');
   const riding = new Set((legs || []).map((l) => l.game_id));

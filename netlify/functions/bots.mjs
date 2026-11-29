@@ -14,7 +14,11 @@ async function loadState(sb, room) {
   const [{ data: players }, { data: games }, { data: markets }, { data: calls }, { data: answers }, { data: items }, { data: bets }, { data: legs }, { data: events }] =
     await Promise.all([
       sb.from('bbc_players').select('*').eq('room_id', room.id),
-      sb.from('bbc_games').select('id, home_team, away_team, commence_time, odds, props').in('sport_key', room.sports.length ? room.sports : ['none']).eq('completed', false).gt('commence_time', soon).order('commence_time').limit(10),
+      (() => {
+        let q = sb.from('bbc_games').select('id, home_team, away_team, commence_time, odds, props').in('sport_key', room.sports.length ? room.sports : ['none']).eq('completed', false).gt('commence_time', soon);
+        if (room.games_from) q = q.gte('commence_time', room.games_from).lt('commence_time', room.games_until); // today's slate only
+        return q.order('commence_time').limit(10);
+      })(),
       sb.from('bbc_markets').select('id, title, options, locks_at').eq('room_id', room.id).eq('status', 'open'),
       sb.from('bbc_calls').select('id, question, options, closes_at').eq('room_id', room.id).eq('status', 'open').gt('closes_at', new Date(Date.now() + 4000).toISOString()),
       sb.from('bbc_call_answers').select('call_id, player_id').eq('room_id', room.id),

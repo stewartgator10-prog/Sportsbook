@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { api } from '../lib/api.js';
 import { fmtAm } from '../lib/format.js';
+import { onSlate } from '../lib/day.js';
 import { useToast } from './Toasts.jsx';
 
 function useAction() {
@@ -478,6 +479,8 @@ function BotsHost({ seat, players }) {
 
 export default function HostPanel({ seat, room, calls, answers, markets, games, events, legs, bets, players }) {
   const [busy, run] = useAction();
+  // Quick Call and prop pickers offer only today's slate (grading still sees every game a ticket is on).
+  const slate = Object.fromEntries(Object.entries(games).filter(([, g]) => onSlate(room, g)));
   const toast = useToast();
   const link = `${window.location.origin}/r/${room.code}`;
   return (
@@ -514,9 +517,9 @@ export default function HostPanel({ seat, room, calls, answers, markets, games, 
           Game on a laptop hooked to the TV? Open TV mode there and pop out the overlay: it floats over the game, even full screen.
         </p>
       </section>
-      <QuickCallsHost seat={seat} room={room} calls={calls} answers={answers} games={games} events={events} />
+      <QuickCallsHost seat={seat} room={room} calls={calls} answers={answers} games={slate} events={events} />
       <BotsHost seat={seat} players={players} />
-      <PropsHost seat={seat} markets={markets} games={games} events={events} />
+      <PropsHost seat={seat} markets={markets} games={slate} events={events} />
       <GradeHost seat={seat} legs={legs} bets={bets} players={players} games={games} />
       <section className="host-card danger">
         <h3>🏁 End the night</h3>
