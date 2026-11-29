@@ -9,6 +9,8 @@ import { useGames } from '../hooks/useGames.js';
 import Track from '../components/Track.jsx';
 import Feed from '../components/Feed.jsx';
 import Podium from '../components/Podium.jsx';
+import PopOutOverlay from '../components/PopOutOverlay.jsx';
+import { LiveOverlay } from '../components/Overlay.jsx';
 
 // Big-screen view for the TV at the party: join code, the race, live Quick Call, feed.
 export default function TV() {
@@ -47,6 +49,17 @@ export default function TV() {
         <p className="tv-join">
           Join with code <b>{r.room.code}</b>
         </p>
+        <section className="tv-overlay-tools" aria-label="Watch with the game">
+          <h2>Watching the game on this screen?</h2>
+          <PopOutOverlay
+            render={(win, layout) => (
+              <LiveOverlay win={win} room={r.room} players={r.players} online={online} events={r.events} layout={layout} />
+            )}
+          />
+          <a className="link" href={`/r/${r.room.code}/rail`}>
+            Open the split-screen rail
+          </a>
+        </section>
         {call && (
           <section className="tv-call">
             <p className="qc-tag">⚡ Quick Call {left > 0 ? `${left}s` : 'locked'}</p>

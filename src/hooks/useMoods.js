@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 // Only events that arrive after mount animate, so reloading never replays old hits.
 const HOLD_MS = 4200;
 
-export function useMoods(events) {
+export function useMoods(events, win = window) {
   const [moods, setMoods] = useState({}); // playerId -> { mood, fx, until }
   const seen = useRef(null);
   const [projectiles, setProjectiles] = useState([]);
@@ -47,9 +47,9 @@ export function useMoods(events) {
     if (shots.length) setProjectiles((s) => [...s, ...shots]);
   }, [events]);
 
-  // expire
+  // expire (on `win`'s clock so a popped-out overlay keeps ticking)
   useEffect(() => {
-    const t = setInterval(() => {
+    const t = win.setInterval(() => {
       const now = Date.now();
       setMoods((m) => {
         let changed = false;
@@ -61,8 +61,8 @@ export function useMoods(events) {
         return changed ? out : m;
       });
     }, 500);
-    return () => clearInterval(t);
-  }, []);
+    return () => win.clearInterval(t);
+  }, [win]);
 
   const clearShot = (id) => setProjectiles((s) => s.filter((x) => x.id !== id));
   return { moods, projectiles, clearShot };

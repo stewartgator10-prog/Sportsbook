@@ -332,7 +332,13 @@ export default function HostPanel({ seat, room, calls, answers, markets, games, 
           <a className="btn btn-ghost" href={`/r/${room.code}/tv`} target="_blank" rel="noreferrer">
             Open TV mode
           </a>
+          <a className="btn btn-ghost" href={`/r/${room.code}/rail`} target="_blank" rel="noreferrer">
+            Split-screen rail
+          </a>
         </div>
+        <p className="muted">
+          Game on a laptop hooked to the TV? Open TV mode there and pop out the overlay: it floats over the game, even full screen.
+        </p>
       </section>
       <QuickCallsHost seat={seat} calls={calls} answers={answers} games={games} events={events} />
       <PropsHost seat={seat} markets={markets} games={games} events={events} />

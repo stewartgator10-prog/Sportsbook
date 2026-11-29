@@ -12,7 +12,8 @@ export const CHARACTERS = [
 
 export const charByKey = Object.fromEntries(CHARACTERS.map((c) => [c.key, c]));
 export const characterOf = (avatar) => charByKey[avatar] || CHARACTERS[0];
-export const spriteUrl = (avatar, mood = 'idle') => `/avatars/${characterOf(avatar).key}-${mood}.webp`;
+// Absolute, so sprites also resolve inside the pop-out overlay window.
+export const spriteUrl = (avatar, mood = 'idle') => `${window.location.origin}/avatars/${characterOf(avatar).key}-${mood}.webp`;
 
 export function preloadSprites() {
   for (const c of CHARACTERS) {

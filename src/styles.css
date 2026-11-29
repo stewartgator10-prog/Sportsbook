@@ -707,3 +707,78 @@ body.shake .room { animation: shake 0.6s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   .projectile { display: none; }
 }
+
+/* ───────── TV overlay: pop-out strip & split-screen rail ───────── */
+
+body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--grape); }
+.pip-body .overlay { height: 100vh; }
+
+.overlay {
+  position: relative; display: flex; align-items: center; gap: 14px; overflow: hidden;
+  padding: 10px 14px; background: linear-gradient(180deg, #2a1a4c, var(--grape));
+}
+.ov-brand { display: grid; flex: none; line-height: 1.1; }
+.ov-brand .wordmark.small { font-size: 1.25rem; }
+.ov-code { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+.ov-code b { font-family: var(--display); font-weight: 400; color: var(--gold); letter-spacing: 0.1em; font-size: 1.05rem; }
+.ov-standings { display: flex; gap: 10px; list-style: none; margin: 0; padding: 4px 0 0; flex: 1; min-width: 0; overflow: hidden; }
+.ov-player {
+  position: relative; flex: none; display: flex; align-items: center; gap: 6px;
+  background: var(--grape-2); border: 3px solid var(--ink); border-radius: 16px; box-shadow: 0 4px 0 var(--ink);
+  padding: 4px 12px 4px 4px; transition: transform 0.6s cubic-bezier(0.34, 1.4, 0.5, 1);
+}
+.ov-player .rank { position: absolute; left: -4px; top: -8px; z-index: 2; }
+.rank-row-0 { border-color: var(--gold); box-shadow: 0 4px 0 var(--ink), 0 0 14px rgba(255, 194, 26, 0.4); }
+.ov-who { display: grid; line-height: 1.1; }
+.ov-name { font-weight: 700; font-size: 0.85rem; white-space: nowrap; }
+.ov-bank { font-family: var(--display); font-size: 1.2rem; white-space: nowrap; }
+.ov-bank small { font-family: var(--body); font-size: 0.7rem; font-weight: 700; }
+.ov-bank .up { color: var(--go); }
+.ov-bank .down { color: #ff8c95; }
+
+.ov-banner {
+  --accent: var(--gold);
+  position: absolute; inset: 8px; z-index: 5; display: flex; align-items: center; gap: 18px;
+  padding: 6px 22px; border: 3px solid var(--ink); border-radius: 20px; box-shadow: 0 6px 0 var(--ink);
+  background: radial-gradient(circle at 20% 50%, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent) 60%);
+  color: var(--ink); animation: banner-in 0.5s cubic-bezier(0.2, 1.6, 0.4, 1), banner-out 0.35s ease-in 4.85s forwards;
+}
+.ov-item-shell { --accent: var(--shell); color: #fff; }
+.ov-item-freeze { --accent: var(--freeze); }
+.ov-item-jinx { --accent: var(--jinx); }
+.ov-item-swap { --accent: var(--swap); }
+.ov-block { --accent: var(--shield); color: var(--ink); }
+.ov-badbeat { --accent: var(--badbeat); color: #fff; }
+.ov-cash { --accent: var(--go); }
+.ov-winner { --accent: var(--gold); }
+.ov-actors { display: flex; align-items: center; gap: 4px; flex: none; }
+.ov-emoji { font-size: 52px; line-height: 1; filter: drop-shadow(0 4px 0 rgba(14, 7, 32, 0.6)); animation: ov-throw 0.9s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.ov-text { margin: 0; font-family: var(--display); font-size: clamp(1.2rem, 3.4vw, 2.1rem); line-height: 1.1; }
+.ov-badbeat .ov-text, .ov-item-shell .ov-text { text-shadow: 0 3px 0 var(--ink); }
+
+/* tall layout: split-screen rail, or a pop-out dragged tall */
+.ov-rail { flex-direction: column; align-items: stretch; padding: 18px 14px; height: 100%; }
+.ov-rail .ov-brand { justify-items: center; text-align: center; }
+.ov-rail .ov-brand .wordmark.small { font-size: 1.8rem; }
+.ov-rail .ov-standings { flex-direction: column; gap: 12px; padding-top: 10px; overflow-y: auto; }
+.ov-rail .ov-player { padding: 6px 14px 6px 6px; }
+.ov-rail .ov-name { font-size: 1.05rem; }
+.ov-rail .ov-bank { font-size: 1.6rem; }
+.ov-rail .ov-banner { inset: auto 12px 14px; flex-direction: column; text-align: center; gap: 8px; padding: 18px 16px; }
+
+.rail-page { height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.rail-page .overlay { min-height: 0; }
+.rail-page.rail-strip { grid-template-rows: 1fr; }
+.rail-qr { justify-self: center; width: 132px; height: 132px; margin: 6px 0 16px; border: 4px solid var(--ink); border-radius: 14px; background: #fff; }
+
+.tv-overlay-tools {
+  width: 100%; display: grid; gap: 8px; text-align: left; padding: 14px;
+  background: var(--grape-2); border: 3px solid var(--ink); border-radius: var(--r-lg); box-shadow: 0 5px 0 var(--ink);
+}
+.tv-overlay-tools h2 { font-size: 1.1rem; margin: 0; }
+.popout { display: grid; gap: 8px; }
+.popout-note { color: var(--muted); font-size: 0.85rem; margin: 0; }
+
+@keyframes banner-in { from { opacity: 0; transform: translateY(30px) scale(0.85); } to { opacity: 1; transform: none; } }
+@keyframes banner-out { to { opacity: 0; transform: translateY(-14px) scale(0.96); } }
+@keyframes ov-throw { 0% { transform: translateX(-60px) rotate(-200deg) scale(0.4); } 100% { transform: none; } }
