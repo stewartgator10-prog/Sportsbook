@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Bad Beat Club — intro video</title>
+<link rel="stylesheet" href="fonts.css" />
+<script src="timeline.js"></script>
+<script>
+// Cue times (seconds of video) come from the voiceover's word timings, so pictures land on words.
+(function () {
+  const clean = (s) => s.replace(/[^\w-]/g, '').toLowerCase();
+  const W = (scene, word, n = 0) => {
+    const hits = TL.words.filter((w) => w.scene === scene && clean(w.w) === clean(word));
+    if (!hits[n]) throw new Error(`no word ${scene}/${word}`);
+    return hits[n].s;
+  };
+  const S = Object.fromEntries(TL.scenes.map((s) => [s.id, s]));
+  const C = {
+    // scene cuts
+    cut1: S.room.start - 0.35, cut2: S.lines.start - 0.25, cut3: S.items.start - 0.3,
+    cut4: S.calls.start - 0.35, cut5: S.crown.start - 0.3, cut6: S.outro.start - 0.4,
+    // open
+    ladies: W('open', 'Ladies'), welcome: W('open', 'welcome'), bad: W('open', 'BAD'), beat: W('open', 'BEAT'), club: W('open', 'CLUB'),
+    // room
+    grab: W('room', 'Grab'), buddies: W('room', 'grab', 1), game: W('room', 'put'), bucks: W('room', 'Everybody'), thousand: W('room', 'thousand'),
+    nomoney: W('room', 'No'), brag: W('room', 'just'),
+    // lines
+    games: W('lines', 'Real'), lines: W('lines', 'Real', 1), parlays: W('lines', 'Parlays'), sgp: W('lines', 'same-game'), live: W('lines', 'live'), swings: W('lines', 'momentum'),
+    // items
+    twist: W('items', 'But'), items: W('items', 'ITEMS'), boost: W('items', 'Boost'), freeze: W('items', 'Freeze'), jinx: W('items', 'Slap'), banana: W('items', 'Jinx'),
+    away: W('items', 'And'), shell: W('items', 'BLUE'), oh: W('items', 'Oh'),
+    // calls
+    call: W('calls', 'Call'), run: W('calls', 'Run'), pass: W('calls', 'pass'), stack: W('calls', 'Stack'), gold: W('calls', 'GOLD'),
+    // crown
+    whistle: W('crown', 'whistle'), biggest: W('crown', 'biggest'), crown: W('crown', 'crown'), who: W('crown', 'who'), really: W('crown', 'really'), knows: W('crown', 'knows'), ball: W('crown', 'ball'),
+    // outro
+    bbc: W('outro', 'Bad'), warmed: W('outro', 'we\'re'), modes: W('outro', 'New'), nitems: W('outro', 'new', 1), more: W('outro', 'whole'), stay: W('outro', 'Stay'),
+  };
+  C.shotBoost = C.boost - 0.3; C.shotFreeze = C.freeze - 0.3; C.shotJinx = C.jinx - 0.3; C.shotTrack = C.away - 0.3;
+  C.hit = C.shell + 0.75;          // the Blue Shell lands
+  C.end = TL.duration;
+  window.CUES = C;
+  // a few cue names are also colour names (--boost, --gold…), so those cues get a q- prefix
+  const clash = new Set(['boost', 'freeze', 'jinx', 'shell', 'gold']);
+  const css = Object.entries(C).map(([k, v]) => `--${clash.has(k) ? 'q-' + k : k}:${v.toFixed(3)};`).join('');
+  document.write(`<style>:root{${css}}</style>`);
+})();
+</script>
+<style>
+:root {
+  --grape: #20123a; --grape-2: #2c1a4f; --grape-3: #3b2669; --grape-4: #4c3383; --ink: #0e0720;
+  --text: #fff6e8; --muted: #b9a9dc; --go: #3ddc84; --go-ink: #0b3b22; --gold: #ffc21a; --hot: #ff5a3c;
+  --paper: #fff8ea; --paper-ink: #2a1e3f; --win: #19a463; --loss: #e0404c;
+  --boost: #ff5a3c; --jinx: #ffd23f; --freeze: #7fe3ff; --shell: #3e7bff; --shield: #5ef2c4; --mulligan: #ff7ac6; --swap: #b6f04a;
+  --display: 'Lilita One', 'Arial Rounded MT Bold', system-ui, sans-serif;
+  --body: 'Lexend', system-ui, sans-serif;
+  --pop: cubic-bezier(.2, 1.6, .4, 1); --out: cubic-bezier(.16, 1, .3, 1); --in: cubic-bezier(.7, 0, .84, 0);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #20123a; overflow: hidden; }
+#stage {
+  position: relative; width: 1920px; height: 1080px; overflow: hidden; font-family: var(--body); color: var(--text);
+  background: radial-gradient(1400px 900px at 50% 38%, #4a2f86 0%, var(--grape-2) 45%, var(--grape) 75%, #130a25 100%);
+  animation: shake .55s linear calc(var(--club) * 1s), shake .7s linear calc(var(--hit) * 1s), shake .35s linear calc(var(--items) * 1s), shake .4s linear calc(var(--stay) * 1s);
+}
+img { display: block; }
+.abs { position: absolute; }
+.display { font-family: var(--display); letter-spacing: .01em; }
+.stroke { -webkit-text-stroke: 10px var(--ink); paint-order: stroke fill; text-shadow: 0 12px 0 var(--ink), 0 22px 40px rgba(0,0,0,.45); }
+.stroke-s { -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; text-shadow: 0 7px 0 var(--ink); }
+
+/* ── timing helpers: every animated thing carries --t (seconds of video) ── */
+.scene, .shot { position: absolute; inset: 0; opacity: 0; animation: showAt .01s linear both calc(var(--from) * 1s), hideAt .01s linear forwards calc(var(--to) * 1s); }
+.shot.soft { animation-duration: .25s, .2s; }
+.in  { opacity: 0; animation: showAt .2s linear both calc(var(--t) * 1s); }
+.out { animation: hideAt .2s linear forwards calc(var(--t2) * 1s); }
+.in.out { animation: showAt .2s linear both calc(var(--t) * 1s), hideAt .2s linear forwards calc(var(--t2) * 1s); }
+.pop   { animation: pop .5s var(--pop) both calc(var(--t) * 1s); }
+.pop.out { animation: pop .5s var(--pop) both calc(var(--t) * 1s), popOut .25s var(--in) forwards calc(var(--t2) * 1s); }
+.slam  { animation: slam .42s var(--out) both calc(var(--t) * 1s); }
+.slam.out { animation: slam .42s var(--out) both calc(var(--t) * 1s), popOut .25s var(--in) forwards calc(var(--t2) * 1s); }
+.stampin { animation: stamp .32s cubic-bezier(.3, 1.3, .5, 1) both calc(var(--t) * 1s); }
+.stampin.out { animation: stamp .32s cubic-bezier(.3, 1.3, .5, 1) both calc(var(--t) * 1s), popOut .25s var(--in) forwards calc(var(--t2) * 1s); }
+.fromL { animation: fromL .6s var(--out) both calc(var(--t) * 1s); }
+.fromR { animation: fromR .6s var(--out) both calc(var(--t) * 1s); }
+.fromB { animation: fromB .6s var(--pop) both calc(var(--t) * 1s); }
+.fromT { animation: fromT .65s cubic-bezier(.3, 1.35, .5, 1) both calc(var(--t) * 1s); }
+.bob  { animation: bob 1.1s ease-in-out infinite alternate; animation-delay: calc(var(--d, 0) * -1s); }
+.bounce { animation: bounce .5s ease-out infinite alternate; animation-delay: calc(var(--d, 0) * -1s); }
+.wiggle { animation: wiggle .16s linear infinite alternate; }
+.spin { animation: spin 6s linear infinite; }
+.pulse { animation: pulse .5s ease-in-out infinite alternate; }
+
+@keyframes showAt { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hideAt { from { opacity: 1; } to { opacity: 0; } }
+@keyframes pop { 0% { opacity: 0; scale: .2; } 60% { opacity: 1; } 100% { opacity: 1; scale: 1; } }
+@keyframes popOut { to { opacity: 0; scale: .5; } }
+@keyframes slam { 0% { opacity: 0; scale: 4.2; } 55% { opacity: 1; scale: .92; } 78% { scale: 1.05; } 100% { opacity: 1; scale: 1; } }
+@keyframes stamp { 0% { opacity: 0; scale: 2.6; } 70% { opacity: 1; scale: .94; } 100% { opacity: 1; scale: 1; } }
+@keyframes fromL { from { opacity: 0; translate: -900px 0; } to { opacity: 1; translate: 0 0; } }
+@keyframes fromR { from { opacity: 0; translate: 900px 0; } to { opacity: 1; translate: 0 0; } }
+@keyframes fromB { from { opacity: 0; translate: 0 520px; } 30% { opacity: 1; } to { opacity: 1; translate: 0 0; } }
+@keyframes fromT { from { opacity: 0; translate: 0 -760px; } 20% { opacity: 1; } to { opacity: 1; translate: 0 0; } }
+@keyframes bob { from { translate: 0 0; rotate: -1.5deg; } to { translate: 0 -16px; rotate: 1.5deg; } }
+@keyframes bounce { from { translate: 0 0; } to { translate: 0 -38px; } }
+@keyframes wiggle { from { rotate: -5deg; } to { rotate: 5deg; } }
+@keyframes spin { to { rotate: 360deg; } }
+@keyframes pulse { from { scale: 1; } to { scale: 1.09; } }
+@keyframes shake {
+  0% { transform: translate(0,0) scale(1); } 12% { transform: translate(-22px, 14px) rotate(-.6deg) scale(1.045); } 26% { transform: translate(20px,-16px) rotate(.5deg) scale(1.045); }
+  42% { transform: translate(-14px, 10px) scale(1.035); } 58% { transform: translate(12px,-8px) scale(1.025); } 76% { transform: translate(-6px, 4px) scale(1.012); } 100% { transform: translate(0,0) scale(1); }
+}
+@keyframes flash { 0% { opacity: 0; } 15% { opacity: .5; } 100% { opacity: 0; } }
+@keyframes beamA { from { rotate: -24deg; } to { rotate: 18deg; } }
+@keyframes beamB { from { rotate: 22deg; } to { rotate: -20deg; } }
+@keyframes wipe { from { translate: -175% 0; } to { translate: 175% 0; } }
+@keyframes confetti { 0% { opacity: 1; translate: 0 0; rotate: 0deg; } 80% { opacity: 1; } 100% { opacity: 0; translate: var(--dx) var(--dy); rotate: var(--rot); } }
+@keyframes rays { from { opacity: 0; scale: .2; rotate: 0deg; } 25% { opacity: 1; } to { opacity: 0; scale: 1.6; rotate: 40deg; } }
+
+/* ── backdrop ── */
+.beam { position: absolute; top: -260px; width: 420px; height: 1700px; transform-origin: 50% 0; filter: blur(22px);
+  background: linear-gradient(180deg, rgba(255,246,232,.28), rgba(255,246,232,0) 78%); clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%); }
+.beam.a { left: 180px; animation: beamA 5.5s ease-in-out infinite alternate; }
+.beam.b { right: 180px; animation: beamB 6.5s ease-in-out infinite alternate; }
+.dots { position: absolute; inset: 0; opacity: .5; background-image: radial-gradient(rgba(255,255,255,.07) 3px, transparent 3.5px); background-size: 34px 34px; }
+.vignette { position: absolute; inset: 0; background: radial-gradient(1500px 900px at 50% 45%, transparent 55%, rgba(8,3,18,.75) 100%); }
+.flash { position: absolute; inset: 0; background: #fff; opacity: 0; animation: flash .3s ease-out calc(var(--t) * 1s); z-index: 60; pointer-events: none; }
+.wipe { position: absolute; top: -10%; left: -30%; width: 160%; height: 120%; z-index: 50; transform: skewX(-14deg); translate: -175% 0;
+  animation: wipe .62s cubic-bezier(.5, 0, .5, 1) both calc((var(--t) - .31) * 1s);
+  background: linear-gradient(90deg, var(--gold) 0 14%, var(--hot) 14% 28%, var(--ink) 28% 72%, var(--hot) 72% 86%, var(--gold) 86% 100%); }
+
+/* ── shared pieces ── */
+.av { position: absolute; width: var(--w, 300px); height: var(--w, 300px); filter: drop-shadow(0 16px 0 rgba(14,7,32,.45)); }
+.av img { width: 100%; height: 100%; }
+.tag { position: absolute; left: 50%; translate: -50% 0; white-space: nowrap; font-weight: 700; font-size: 30px; padding: 6px 20px; border-radius: 99px; background: var(--ink); color: var(--text); border: 4px solid var(--grape-4); }
+.sticker { border: 7px solid var(--ink); border-radius: 34px; box-shadow: 0 12px 0 var(--ink), 0 26px 40px rgba(0,0,0,.35); }
+.pill { display: inline-flex; align-items: center; gap: 14px; padding: 12px 30px; border-radius: 99px; border: 6px solid var(--ink); box-shadow: 0 8px 0 var(--ink); font-weight: 800; }
+.ticket { position: absolute; background: var(--paper); color: var(--paper-ink); border-radius: 22px; padding: 30px 36px; border: 6px solid var(--ink); box-shadow: 0 12px 0 var(--ink), 0 30px 50px rgba(0,0,0,.4); }
+.ticket h4 { font-family: var(--display); font-size: 40px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.ticket .leg { display: flex; justify-content: space-between; font-size: 32px; font-weight: 700; padding: 9px 0; border-bottom: 3px dashed rgba(42,30,63,.22); }
+.ticket .leg b { font-family: var(--display); font-weight: 400; }
+.ticket .foot { display: flex; justify-content: space-between; align-items: baseline; font-size: 30px; font-weight: 600; margin-top: 16px; }
+.ticket .foot b { font-family: var(--display); font-size: 50px; font-weight: 400; }
+.badge { font-family: var(--display); font-size: 28px; padding: 4px 16px; border-radius: 12px; color: #fff; background: var(--hot); border: 4px solid var(--ink); }
+.badge.gold { background: var(--gold); color: var(--ink); }
+.item { position: absolute; width: var(--s, 190px); height: var(--s, 190px); border-radius: 50%; background: var(--c); border: 8px solid var(--ink); box-shadow: 0 12px 0 var(--ink), 0 24px 40px rgba(0,0,0,.35);
+  display: grid; place-items: center; font-size: calc(var(--s, 190px) * .56); }
+.item .name { position: absolute; top: 104%; left: 50%; translate: -50% 0; white-space: nowrap; font-family: var(--display); font-size: 38px; color: var(--text); -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; }
+.title { position: absolute; left: 0; right: 0; text-align: center; font-family: var(--display); line-height: .95; }
+.sub { position: absolute; left: 0; right: 0; text-align: center; font-weight: 800; font-size: 46px; color: var(--text); text-shadow: 0 5px 0 var(--ink); }
+.conf { position: absolute; width: 20px; height: 34px; border-radius: 5px; opacity: 0; animation: confetti var(--dur) cubic-bezier(.1, .7, .3, 1) forwards calc(var(--t) * 1s); }
+.rays { position: absolute; width: 1500px; height: 1500px; border-radius: 50%; opacity: 0; animation: rays 1.1s ease-out calc(var(--t) * 1s);
+  background: repeating-conic-gradient(var(--rc, rgba(255,194,26,.75)) 0 9deg, transparent 9deg 22deg); -webkit-mask: radial-gradient(circle, transparent 12%, #000 13%, transparent 68%); mask: radial-gradient(circle, transparent 12%, #000 13%, transparent 68%); }
+
+/* captions */
+#caps { position: absolute; left: 0; right: 0; bottom: 34px; height: 76px; z-index: 40; }
+.cap { position: absolute; left: 50%; bottom: 0; translate: -50% 0; white-space: nowrap; font-weight: 700; font-size: 40px; padding: 12px 34px; border-radius: 22px;
+  background: rgba(14,7,32,.86); border: 4px solid rgba(255,255,255,.14); opacity: 0; animation: showAt .12s linear both calc(var(--t) * 1s), hideAt .1s linear forwards calc(var(--t2) * 1s); }
+
+/* ── scene: open ── */
+.wm { position: absolute; left: 0; right: 0; top: 215px; text-align: center; font-family: var(--display); font-size: 232px; line-height: 1; rotate: -3deg; white-space: nowrap; }
+.wm span { display: inline-block; margin: 0 20px; }
+.wm .g { color: var(--gold); }
+.kick { position: absolute; left: 0; right: 0; top: 118px; text-align: center; }
+.ball { position: absolute; font-size: 150px; left: -200px; top: 420px; animation: ballfly 1.3s cubic-bezier(.3, .2, .5, 1) both .12s; }
+@keyframes ballfly { 0% { translate: 0 0; rotate: 0deg; opacity: 1; } 50% { translate: 1100px -330px; rotate: 540deg; } 99% { opacity: 1; } 100% { translate: 2250px 120px; rotate: 1080deg; opacity: 0; } }
+
+/* ── scene: room ── */
+.code { position: absolute; left: 50%; top: 70px; translate: -50% 0; background: var(--grape-3); padding: 14px 56px 18px; text-align: center; }
+.code small { display: block; font-weight: 800; font-size: 30px; color: var(--muted); letter-spacing: .14em; }
+.code b { font-family: var(--display); font-weight: 400; font-size: 108px; color: var(--gold); letter-spacing: .08em; line-height: 1; }
+.tv { position: absolute; left: 560px; top: 310px; width: 800px; height: 470px; background: #101018; border-radius: 30px; padding: 20px; }
+.tv .screen { position: relative; width: 100%; height: 100%; border-radius: 14px; overflow: hidden;
+  background: repeating-linear-gradient(90deg, #2a9a58 0 76px, #32ab63 76px 152px); }
+.tv .screen::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 72px, rgba(255,255,255,.55) 72px 76px); }
+.tv .score { position: absolute; left: 20px; top: 16px; display: flex; gap: 0; font-family: var(--display); font-size: 34px; border: 4px solid var(--ink); border-radius: 12px; overflow: hidden; }
+.tv .score span { padding: 4px 16px; background: var(--ink); color: #fff; }
+.tv .score span.h { background: var(--shell); } .tv .score span.a { background: var(--hot); }
+.tv .livedot { position: absolute; right: 20px; top: 16px; }
+.tv .fb { position: absolute; font-size: 84px; left: 60px; top: 200px; animation: tvball 2.4s ease-in-out infinite alternate; }
+@keyframes tvball { from { translate: 0 0; rotate: -20deg; } to { translate: 560px -70px; rotate: 340deg; } }
+.tv .leg1, .tv .leg2 { position: absolute; bottom: -62px; width: 26px; height: 56px; background: #101018; border: 6px solid var(--ink); border-top: 0; }
+.tv .leg1 { left: 180px; } .tv .leg2 { right: 180px; }
+.bank { position: absolute; left: 50%; top: -84px; translate: -50% 0; white-space: nowrap; font-family: var(--display); font-size: 50px; color: var(--ink); background: var(--gold); padding: 4px 24px; border-radius: 99px; border: 6px solid var(--ink); box-shadow: 0 7px 0 var(--ink); }
+.stampbox { position: absolute; font-family: var(--display); font-size: 104px; line-height: 1; padding: 16px 40px 20px; border: 12px solid currentColor; border-radius: 26px; white-space: nowrap; background: rgba(14,7,32,.82); }
+
+/* ── scene: lines ── */
+.gamecard { position: absolute; left: 110px; width: 880px; background: var(--grape-2); padding: 22px 28px 26px; }
+.gamecard .hd { display: flex; justify-content: space-between; font-weight: 700; font-size: 26px; color: var(--muted); margin-bottom: 10px; }
+.grid { display: grid; grid-template-columns: 1fr 170px 170px 170px; gap: 12px 14px; align-items: center; }
+.grid .h { text-align: center; font-size: 22px; font-weight: 700; color: var(--muted); }
+.grid .team { font-family: var(--display); font-size: 46px; }
+.ob { height: 84px; border-radius: 18px; background: var(--grape-3); border: 5px solid var(--ink); box-shadow: 0 6px 0 var(--ink); display: grid; place-items: center; text-align: center; font-family: var(--display); font-size: 36px; line-height: 1; }
+.ob small { display: block; font-family: var(--body); font-weight: 700; font-size: 20px; color: var(--muted); }
+.ob.sel { background: var(--gold); color: var(--ink); } .ob.sel small { color: #5a4300; }
+.ob .up { color: var(--go); } .ob .dn { color: #ff8a75; }
+.livestrip { position: absolute; left: 110px; top: 852px; width: 880px; background: #3a0f1c; border: 7px solid var(--hot); border-radius: 26px; box-shadow: 0 12px 0 var(--ink), 0 0 0 10px rgba(255,90,60,.22); padding: 18px 30px; display: flex; align-items: center; gap: 22px; font-family: var(--display); font-size: 52px; }
+.reddot { width: 30px; height: 30px; border-radius: 50%; background: var(--hot); box-shadow: 0 0 0 10px rgba(255,90,60,.3); }
+.livestrip .clock { margin-left: auto; font-size: 64px; color: var(--gold); }
+
+/* ── scene: items ── */
+.box { position: absolute; left: 50%; top: 330px; margin-left: -190px; width: 380px; height: 380px; border-radius: 60px; background: linear-gradient(160deg, #ffe58a, var(--gold) 55%, #f39c12); border: 12px solid var(--ink); box-shadow: 0 18px 0 var(--ink), 0 0 120px rgba(255,194,26,.55);
+  display: grid; place-items: center; font-family: var(--display); font-size: 270px; color: var(--ink); }
+.boxwrap { position: absolute; inset: 0; animation: boxburst .3s var(--in) forwards calc(var(--items) * 1s - .08s); }
+@keyframes boxburst { to { scale: 2.4; opacity: 0; } }
+.fly { position: absolute; animation: fly var(--dur, .45s) cubic-bezier(.35, 0, .6, 1) both calc(var(--t) * 1s); }
+@keyframes fly { 0% { opacity: 1; translate: 0 0; rotate: 0deg; scale: 1; } 50% { translate: calc(var(--dx) * .5) calc(var(--dy) * .5 - var(--arc, 160px)); scale: 1.25; } 96% { opacity: 1; } 100% { opacity: 0; translate: var(--dx) var(--dy); rotate: var(--rot, 540deg); scale: .9; } }
+.glow { animation: glow .5s ease-out both calc(var(--t) * 1s); }
+@keyframes glow { 0% { box-shadow: 0 12px 0 var(--ink), 0 0 0 0 rgba(255,90,60,0); } 40% { box-shadow: 0 12px 0 var(--ink), 0 0 0 26px rgba(255,90,60,.55), 0 0 120px 40px rgba(255,194,26,.7); scale: 1.06; } 100% { box-shadow: 0 12px 0 var(--ink), 0 0 0 12px rgba(255,90,60,.5), 0 0 80px 10px rgba(255,194,26,.45); scale: 1; } }
+.ice { position: absolute; inset: -6% -10% -4%; border-radius: 46px; background: linear-gradient(150deg, rgba(190,240,255,.72), rgba(127,227,255,.5) 50%, rgba(80,170,255,.62)); border: 8px solid #e9fbff; box-shadow: inset 0 0 0 6px rgba(255,255,255,.35), 0 0 70px rgba(127,227,255,.8); }
+.ice::after { content: ''; position: absolute; left: 12%; top: 8%; width: 22%; height: 60%; border-radius: 30px; background: rgba(255,255,255,.45); rotate: 18deg; }
+.frozen img { filter: saturate(.5) hue-rotate(160deg) brightness(1.1); }
+.coin { position: absolute; font-size: 74px; }
+.lane { position: absolute; left: 70px; right: 70px; height: 138px; border-radius: 26px; background: rgba(14,7,32,.42); border: 5px solid rgba(255,255,255,.08); }
+.finish { position: absolute; right: 86px; top: 150px; width: 44px; height: 756px; background: repeating-conic-gradient(#fff 0 25%, #111 0 50%) 0 0 / 44px 44px; border: 5px solid var(--ink); border-radius: 8px; }
+.racer { position: absolute; width: 190px; height: 190px; }
+.racer .av { --w: 190px; position: absolute; inset: 0; }
+.racer .btag { position: absolute; left: 100%; top: 70px; margin-left: 8px; white-space: nowrap; font-family: var(--display); font-size: 40px; background: var(--ink); padding: 4px 18px; border-radius: 99px; border: 4px solid var(--grape-4); }
+.racer.lead .btag { background: var(--gold); color: var(--ink); border-color: var(--ink); }
+.racer.lead { animation: leadrun 2.2s cubic-bezier(.3, 0, .3, 1) both calc(var(--away) * 1s), knock 1.1s cubic-bezier(.2, .8, .3, 1) forwards calc(var(--hit) * 1s); }
+@keyframes leadrun { from { translate: 0 0; } to { translate: 220px 0; } }
+@keyframes knock { from { translate: 220px 0; } to { translate: -190px 0; } }
+.dizzy { animation: dizzy .9s ease-out both calc(var(--hit) * 1s); }
+@keyframes dizzy { 0% { rotate: 0deg; scale: 1; } 30% { rotate: -200deg; scale: 1.25; } 100% { rotate: -360deg; scale: 1; } }
+.crownfly { animation: crownfly 1.2s cubic-bezier(.2, .7, .5, 1) forwards calc(var(--hit) * 1s); }
+@keyframes crownfly { to { translate: 260px -520px; rotate: 500deg; opacity: 0; } }
+.shellfly { animation: shellfly .72s cubic-bezier(.45, 0, .85, .6) both calc(var(--q-shell) * 1s + .03s); }
+@keyframes shellfly { 0% { opacity: 1; translate: 0 0; rotate: 0deg; scale: .6; } 35% { translate: 420px -470px; scale: 1.5; } 97% { opacity: 1; } 100% { opacity: 0; translate: var(--dx) var(--dy); rotate: 720deg; scale: 1.1; } }
+.boomstar { position: absolute; width: 620px; height: 620px; opacity: 0; animation: boom .55s ease-out calc(var(--hit) * 1s);
+  background: var(--gold); clip-path: polygon(50% 0, 61% 30%, 91% 12%, 76% 41%, 100% 55%, 70% 62%, 80% 95%, 53% 73%, 30% 100%, 31% 68%, 0 62%, 26% 44%, 8% 14%, 40% 30%); }
+.boomstar.in2 { background: var(--hot); width: 440px; height: 440px; animation-delay: calc(var(--hit) * 1s + .04s); }
+@keyframes boom { 0% { opacity: 1; scale: .15; rotate: -20deg; } 60% { opacity: 1; scale: 1.1; } 100% { opacity: 0; scale: 1.35; rotate: 14deg; } }
+.floaty { animation: floaty 1.5s ease-out both calc(var(--t) * 1s); }
+@keyframes floaty { 0% { opacity: 0; translate: 0 30px; scale: .4; } 18% { opacity: 1; scale: 1.15; } 75% { opacity: 1; } 100% { opacity: 0; translate: 0 -150px; scale: 1; } }
+.speed { position: absolute; height: 10px; border-radius: 9px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.75)); opacity: 0; animation: speed .5s linear 4 calc(var(--away) * 1s + var(--d, 0s)); }
+@keyframes speed { 0% { opacity: 0; translate: 80px 0; } 30% { opacity: 1; } 100% { opacity: 0; translate: -160px 0; } }
+
+/* ── scene: calls ── */
+.qc { position: absolute; left: 110px; top: 190px; width: 960px; background: var(--grape-2); padding: 34px 44px 44px; }
+.qc .hd { display: flex; align-items: center; gap: 18px; font-family: var(--display); font-size: 44px; color: var(--gold); }
+.qc .hd span { margin-left: auto; font-family: var(--body); font-weight: 700; font-size: 28px; color: var(--muted); }
+.qc h3 { font-family: var(--display); font-weight: 400; font-size: 84px; line-height: 1.02; margin: 20px 0 26px; }
+.qc .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+.qc .opt { position: relative; height: 170px; border-radius: 30px; background: var(--grape-3); border: 7px solid var(--ink); box-shadow: 0 10px 0 var(--ink); display: grid; place-items: center; font-family: var(--display); font-size: 92px; }
+.qc .opt .on { position: absolute; inset: -7px; border-radius: 30px; background: var(--gold); color: var(--ink); border: 7px solid var(--ink); display: grid; place-items: center; }
+.qc .bar { height: 26px; border-radius: 99px; background: var(--ink); margin-top: 34px; overflow: hidden; }
+.qc .bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--hot), var(--gold)); transform-origin: 0 50%; animation: drain 5.2s linear both calc(var(--call) * 1s); }
+@keyframes drain { to { scale: .72 1; } }
+.nudge { animation: nudge .34s var(--pop) calc(var(--t) * 1s); }
+@keyframes nudge { 50% { scale: 1.12; } }
+.result { position: absolute; left: 110px; top: 836px; width: 960px; text-align: center; background: var(--go); color: var(--go-ink); font-family: var(--display); font-size: 62px; padding: 12px; }
+.streak { position: absolute; left: 1150px; top: 190px; width: 660px; background: var(--grape-2); padding: 30px 36px 38px; text-align: center; }
+.streak h5 { font-family: var(--display); font-weight: 400; font-size: 46px; color: var(--muted); }
+.flames { display: flex; justify-content: space-between; margin-top: 18px; }
+.flames .f { position: relative; width: 104px; height: 104px; border-radius: 50%; background: var(--ink); border: 5px solid var(--grape-4); display: grid; place-items: center; font-size: 64px; }
+.goldbox { position: absolute; left: 1330px; top: 540px; width: 300px; height: 300px; }
+.goldbox .box { position: absolute; left: 0; top: 0; margin: 0; width: 300px; height: 300px; font-size: 200px; border-radius: 50px; }
+.gitem { --s: 320px; --c: linear-gradient(160deg, #fff3b0, var(--gold) 50%, #f39c12); left: 1320px; top: 520px; box-shadow: 0 12px 0 var(--ink), 0 0 0 14px rgba(255,194,26,.35), 0 0 140px 40px rgba(255,194,26,.75); }
+
+/* ── scene: crown ── */
+.final { position: absolute; left: 50%; top: 44px; translate: -50% 0; background: var(--hot); color: #fff; font-family: var(--display); font-size: 120px; line-height: 1; padding: 12px 64px 18px; rotate: -3deg; }
+.pod { position: absolute; bottom: 150px; width: 400px; background: linear-gradient(180deg, var(--grape-4), var(--grape-3)); border: 8px solid var(--ink); border-bottom: 0; border-radius: 26px 26px 0 0; box-shadow: 0 0 0 0 transparent; text-align: center; font-family: var(--display); font-size: 120px; color: rgba(255,255,255,.3); padding-top: 54px; animation: rise .7s var(--pop) both calc(var(--t) * 1s); transform-origin: 50% 100%; }
+.pod.first { background: linear-gradient(180deg, #ffd95a, var(--gold) 40%, #d99400); color: rgba(14,7,32,.35); }
+@keyframes rise { from { translate: 0 700px; } to { translate: 0 0; } }
+.crown { position: absolute; font-size: 136px; z-index: 4; animation: crowndrop .7s cubic-bezier(.3, 1.5, .5, 1) both calc(var(--crown) * 1s); }
+@keyframes crowndrop { from { opacity: 0; translate: 0 -620px; rotate: -30deg; } 30% { opacity: 1; } to { opacity: 1; translate: 0 0; rotate: -8deg; } }
+.kb { position: absolute; left: 0; right: 0; top: 40px; text-align: center; font-family: var(--display); font-size: 124px; line-height: 1; white-space: nowrap; }
+.kb span { display: inline-block; margin: 0 14px; }
+
+/* ── scene: outro ── */
+.card { position: absolute; top: 452px; width: 480px; height: 250px; background: var(--grape-2); text-align: center; padding-top: 26px; animation: flip .5s var(--pop) both calc(var(--t) * 1s), popOut .22s var(--in) forwards calc(var(--stay) * 1s - .12s); }
+@keyframes flip { from { opacity: 0; transform: perspective(900px) rotateX(-88deg); translate: 0 80px; } to { opacity: 1; transform: perspective(900px) rotateX(0); translate: 0 0; } }
+.card .e { font-size: 96px; line-height: 1; }
+.card b { display: block; font-family: var(--display); font-weight: 400; font-size: 56px; margin-top: 8px; }
+.card .soon { position: absolute; right: -26px; top: -24px; rotate: 9deg; }
+.url { position: absolute; left: 50%; top: 596px; z-index: 3; translate: -50% 0; background: var(--go); color: var(--go-ink); font-size: 50px; }
+.by { position: absolute; left: 0; right: 0; top: 716px; z-index: 3; text-align: center; font-weight: 600; font-size: 28px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="beam a"></div><div class="beam b"></div><div class="dots"></div><div class="vignette"></div>
+
+  <!-- ═══════════ 1. OPEN ═══════════ -->
+  <section class="scene" style="--from: 0; --to: var(--cut1)">
+    <div class="ball">🏈</div>
+    <div class="kick in" style="--t: calc(var(--welcome) - .05)"><span class="pill fromT" style="--t: calc(var(--welcome) - .05); background: var(--hot); font-size: 54px; font-family: var(--display); font-weight: 400; letter-spacing: .06em">WELCOME TO</span></div>
+    <div class="wm stroke">
+      <span class="slam" style="--t: var(--bad)">BAD</span><span class="slam g" style="--t: var(--beat)">BEAT</span><span class="slam" style="--t: var(--club)">CLUB</span>
+    </div>
+    <div class="abs" style="left:0; right:0; top:505px; text-align:center"><span class="pill pop" style="--t: calc(var(--club) + .45); background: var(--gold); color: var(--ink); font-size: 46px">THE PARTY SPORTSBOOK&nbsp;·&nbsp;NO REAL MONEY</span></div>
+    <div id="lineup1"></div>
+    <div class="abs rays" style="left: 210px; top: -390px; --t: var(--club)"></div>
+    <div id="confetti1"></div>
+  </section>
+
+  <!-- ═══════════ 2. THE ROOM ═══════════ -->
+  <section class="scene" style="--from: var(--cut1); --to: var(--cut2)">
+    <div class="code sticker pop" style="--t: calc(var(--grab) + .1)"><small>ROOM CODE</small><b>KX8ZX</b></div>
+    <div class="tv sticker fromT" style="--t: calc(var(--game) + .05)">
+      <div class="screen">
+        <div class="score"><span class="a">CHI</span><span>10</span><span class="h">DET</span><span>14</span><span style="background:#2b2540">Q2 3:12</span></div>
+        <span class="livedot badge">● LIVE</span>
+        <div class="fb">🏈</div>
+      </div>
+      <i class="leg1"></i><i class="leg2"></i>
+    </div>
+    <div id="buddies"></div>
+    <div class="stampbox stampin" style="--t: calc(var(--nomoney) + .12); left: 500px; top: 390px; rotate: -7deg; color: #ff6b57">NO REAL MONEY</div>
+    <div class="stampbox stampin" style="--t: calc(var(--brag) + .15); left: 330px; top: 600px; rotate: 4deg; color: var(--gold); font-size: 96px">JUST BRAGGING RIGHTS 🏆</div>
+  </section>
+
+  <!-- ═══════════ 3. REAL LINES ═══════════ -->
+  <section class="scene" style="--from: var(--cut2); --to: var(--cut3)">
+    <div class="abs display stroke-s" style="left: 110px; top: 44px; font-size: 104px; white-space: nowrap">
+      <span class="slam" style="--t: var(--games); display:inline-block">REAL GAMES.</span>
+      <span class="slam" style="--t: var(--lines); display:inline-block; color: var(--gold); margin-left: 26px">REAL LINES.</span>
+    </div>
+    <div class="gamecard sticker fromL" style="--t: calc(var(--games) + .1); top: 200px">
+      <div class="hd"><span>Today 4:25 PM</span><span>🏈 Pro football</span></div>
+      <div class="grid">
+        <span></span><span class="h">Spread</span><span class="h">Money</span><span class="h">Total</span>
+        <span class="team">Chicago</span>
+        <div class="ob pop" style="--t: calc(var(--lines) + .05)"><span><small>+3.5</small>−110</span></div><div class="ob pop" style="--t: calc(var(--lines) + .12)"><span data-swap='[[0,"+150"],["live+.75","<i class=up>▲</i> +185"],["live+1.6","<i class=dn>▼</i> +120"]]'>+150</span></div><div class="ob pop" style="--t: calc(var(--lines) + .19)"><span><small>O 47.5</small>−108</span></div>
+        <span class="team">Detroit</span>
+        <div class="ob pop" style="--t: calc(var(--lines) + .26)"><span><small>−3.5</small>−110</span></div><div class="ob pop" style="--t: calc(var(--lines) + .33)"><span data-swap='[[0,"−180"],["live+.75","<i class=dn>▼</i> −225"],["live+1.6","<i class=up>▲</i> −145"]]'>−180</span></div><div class="ob pop" style="--t: calc(var(--lines) + .4)"><span><small>U 47.5</small>−112</span></div>
+      </div>
+    </div>
+    <div class="gamecard sticker fromL" style="--t: calc(var(--games) + .3); top: 530px">
+      <div class="hd"><span>Today 8:20 PM</span><span>🏈 Pro football</span></div>
+      <div class="grid">
+        <span></span><span class="h">Spread</span><span class="h">Money</span><span class="h">Total</span>
+        <span class="team">Dallas</span>
+        <div class="ob pop" style="--t: calc(var(--lines) + .3)"><span><small>−2.5</small>−105</span></div><div class="ob pop" style="--t: calc(var(--lines) + .37)"><span>−135</span></div><div class="ob pop" style="--t: calc(var(--lines) + .44)"><span><small>O 51.5</small>−110</span></div>
+        <span class="team">Philly</span>
+        <div class="ob pop" style="--t: calc(var(--lines) + .51)"><span><small>+2.5</small>−115</span></div><div class="ob pop" style="--t: calc(var(--lines) + .58)"><span>+115</span></div><div class="ob pop" style="--t: calc(var(--lines) + .65)"><span><small>U 51.5</small>−110</span></div>
+      </div>
+    </div>
+    <div class="ticket fromR" style="--t: calc(var(--parlays) - .05); left: 1090px; top: 176px; width: 700px; rotate: -4deg">
+      <h4>3-leg parlay <span class="badge" style="background: var(--shell)">+595</span></h4>
+      <div class="leg"><span>Detroit −3.5</span><b>−110</b></div>
+      <div class="leg"><span>Dallas ML</span><b>−135</b></div>
+      <div class="leg"><span>Over 51.5</span><b>−110</b></div>
+      <div class="foot"><span>Risk <b>50</b></span><span>Pays <b>347</b></span></div>
+    </div>
+    <div class="ticket fromR" style="--t: calc(var(--sgp) - .05); left: 1150px; top: 596px; width: 680px; rotate: 4deg">
+      <h4>Same-game parlay <span class="badge gold">SGP</span></h4>
+      <div class="leg"><span>Chicago ML</span><b>+150</b></div>
+      <div class="leg"><span>Over 47.5</span><b>−108</b></div>
+      <div class="leg"><span>J. Thunder anytime TD</span><b>+120</b></div>
+      <div class="foot"><span>Risk <b>25</b></span><span>Pays <b>212</b></span></div>
+    </div>
+    <div class="livestrip fromB" style="--t: calc(var(--live) - .1)"><i class="reddot pulse"></i>LIVE BETTING<span class="clock" data-timer='{"from":90,"at":"live"}'>1:30</span></div>
+  </section>
+
+  <!-- ═══════════ 4. ITEMS ═══════════ -->
+  <section class="scene" style="--from: var(--cut3); --to: var(--cut4)">
+    <!-- 4a: the box -->
+    <div class="shot" style="--from: var(--cut3); --to: var(--shotBoost)">
+      <div class="title stroke-s in out" style="--t: var(--twist); --t2: calc(var(--items) - .05); top: 130px; font-size: 110px">BUT HERE'S THE TWIST…</div>
+      <div class="boxwrap"><div class="box wiggle">?</div></div>
+      <div class="abs rays" style="left: 210px; top: -230px; --t: var(--items); --rc: rgba(255,90,60,.8)"></div>
+      <div class="title stroke slam" style="--t: var(--items); top: 330px; font-size: 330px; color: var(--gold)">ITEMS!</div>
+      <div id="itemfan"></div>
+    </div>
+    <!-- 4b: boost -->
+    <div class="shot" style="--from: var(--shotBoost); --to: var(--shotFreeze)">
+      <div class="title stroke slam" style="--t: calc(var(--shotBoost) + .05); top: 50px; font-size: 170px; color: var(--boost)">BOOST</div>
+      <div class="sub in" style="--t: calc(var(--q-boost) + .2); top: 232px">+50% on your winnings</div>
+      <div class="av bounce" style="--w: 460px; left: 190px; top: 380px"><img src="avatars/tiger-cheer.webp" alt=""></div>
+      <div class="ticket glow" style="--t: calc(var(--q-boost) + .5); left: 860px; top: 360px; width: 800px">
+        <h4>Tig's ticket <span class="badge pop" style="--t: calc(var(--q-boost) + .5)">🍄 BOOSTED +50%</span></h4>
+        <div class="leg"><span>Dallas −2.5</span><b>−105</b></div>
+        <div class="leg"><span>Over 51.5</span><b>−110</b></div>
+        <div class="foot"><span>Risk <b>100</b></span><span>Pays <b data-count='{"from":373,"to":509,"at":"boost+.5","dur":0.5}' style="color: var(--hot)">373</b></span></div>
+      </div>
+      <div class="item fly" style="--c: var(--boost); --s: 170px; left: 520px; top: 430px; --t: calc(var(--q-boost) + .05); --dx: 620px; --dy: 40px; --arc: 240px">🍄</div>
+    </div>
+    <!-- 4c: freeze -->
+    <div class="shot" style="--from: var(--shotFreeze); --to: var(--shotJinx)">
+      <div class="title stroke slam" style="--t: calc(var(--shotFreeze) + .05); top: 50px; font-size: 170px; color: var(--freeze)">FREEZE</div>
+      <div class="sub in" style="--t: calc(var(--q-freeze) + .2); top: 232px">Ice a buddy out for 3 minutes</div>
+      <div class="av bounce" style="--w: 380px; left: 250px; top: 440px"><img src="avatars/shark-cheer.webp" alt=""></div>
+      <div class="abs" style="left: 1080px; top: 350px; width: 500px; height: 500px">
+        <div class="av out" style="--w: 500px; --t2: calc(var(--q-freeze) + .45)"><img src="avatars/frog-idle.webp" alt=""></div>
+        <div class="av frozen in" style="--w: 500px; --t: calc(var(--q-freeze) + .45)"><img src="avatars/frog-ouch.webp" alt=""></div>
+        <div class="ice stampin" style="--t: calc(var(--q-freeze) + .45)"></div>
+        <div class="pill pop" style="--t: calc(var(--q-freeze) + .6); position: absolute; left: 50%; top: -92px; margin-left: -250px; width: 500px; justify-content: center; white-space: nowrap; background: var(--freeze); color: var(--ink); font-family: var(--display); font-weight: 400; font-size: 52px">🧊 FROZEN <span data-timer='{"from":180,"at":"freeze+.6"}'>3:00</span></div>
+      </div>
+      <div class="item fly" style="--c: var(--freeze); --s: 170px; left: 560px; top: 500px; --t: calc(var(--q-freeze) + .02); --dx: 700px; --dy: 30px; --arc: 220px; --dur: .43s">🧊</div>
+    </div>
+    <!-- 4d: jinx -->
+    <div class="shot" style="--from: var(--shotJinx); --to: var(--shotTrack)">
+      <div class="title stroke slam" style="--t: calc(var(--shotJinx) + .05); top: 50px; font-size: 170px; color: var(--jinx)">JINX</div>
+      <div class="sub in" style="--t: calc(var(--q-jinx) + .3); top: 232px">Skim 25% of their winnings</div>
+      <div class="ticket" style="left: 180px; top: 370px; width: 800px; rotate: -3deg">
+        <h4>Hambone's parlay <span class="badge" style="background: var(--shell)">+1180</span></h4>
+        <div class="leg"><span>Chicago +3.5</span><b>−110</b></div>
+        <div class="leg"><span>Philly ML</span><b>+115</b></div>
+        <div class="leg"><span>Under 47.5</span><b>−112</b></div>
+        <div class="foot"><span>Risk <b>50</b></span><span>Pays <b>640</b></span></div>
+        <div class="stampbox stampin" style="--t: calc(var(--banana) + .42); left: 150px; top: 120px; rotate: -12deg; color: var(--jinx); font-size: 96px">🍌 JINXED!</div>
+      </div>
+      <div class="av bounce" style="--w: 440px; left: 1290px; top: 400px"><img src="avatars/raccoon-cheer.webp" alt=""><span class="tag pop" style="--t: calc(var(--banana) + .9); top: -70px; background: var(--go); color: var(--go-ink); border-color: var(--ink); font-family: var(--display); font-weight: 400; font-size: 54px">+25% 💰</span></div>
+      <div class="item fly" style="--c: var(--jinx); --s: 170px; left: 1230px; top: 500px; --t: var(--banana); --dx: -720px; --dy: 10px; --arc: 230px; --rot: -720deg; --dur: .42s">🍌</div>
+      <div id="coins"></div>
+    </div>
+    <!-- 4e: the track + blue shell -->
+    <div class="shot" style="--from: var(--shotTrack); --to: var(--cut4)">
+      <div class="title stroke-s in out" style="--t: calc(var(--away) + .1); --t2: calc(var(--q-shell) - .05); top: 22px; font-size: 92px">SOMEBODY RUNNING AWAY WITH IT?</div>
+      <div id="track"></div>
+      <div class="finish"></div>
+      <div class="abs shellfly" style="left: 150px; top: 716px; width: 170px; height: 170px; --dx: 1250px; --dy: -590px"><div class="pop" style="--t: calc(var(--q-shell) - 1.25)" id="shell"></div></div>
+      <div class="title stroke slam out" style="--t: var(--q-shell); --t2: calc(var(--hit) + .1); top: 330px; font-size: 300px; color: #6aa0ff; z-index: 5">BLUE SHELL!</div>
+      <div class="boomstar" style="left: 1175px; top: -100px"></div><div class="boomstar in2" style="left: 1265px; top: -10px"></div>
+      <div class="abs display stroke-s floaty" style="--t: calc(var(--hit) + .15); left: 1130px; top: 300px; font-size: 170px; color: #ff6b57; z-index: 6">−10%</div>
+    </div>
+  </section>
+
+  <!-- ═══════════ 5. QUICK CALLS + GOLD ═══════════ -->
+  <section class="scene" style="--from: var(--cut4); --to: var(--cut5)">
+    <div class="abs display stroke-s slam" style="--t: calc(var(--call) - .1); left: 110px; top: 40px; font-size: 104px">CALL THE NEXT PLAY</div>
+    <div class="qc sticker fromL" style="--t: calc(var(--call) - .2)">
+      <div class="hd">⚡ QUICK CALL <span>Chicago @ Detroit · 0:<b data-timer='{"from":20,"at":"call","sec":true}' style="font-weight:700">20</b></span></div>
+      <h3>Next play:<br>run or pass?</h3>
+      <div class="opts">
+        <div class="opt nudge" style="--t: var(--run)">RUN</div>
+        <div class="opt nudge" style="--t: var(--pass)">PASS<div class="on pop" style="--t: calc(var(--pass) + .42)">PASS ✓</div></div>
+      </div>
+      <div class="bar"><i></i></div>
+    </div>
+    <div class="result sticker fromB" style="--t: calc(var(--pass) + .75)">IT'S A PASS! &nbsp;+25 BUCKS</div>
+    <div class="streak sticker fromR" style="--t: calc(var(--stack) - .35)">
+      <h5>STREAK</h5>
+      <div class="flames" id="flames"></div>
+    </div>
+    <div class="goldbox pop out" style="--t: calc(var(--stack) + .85); --t2: calc(var(--q-gold) - .12)"><div class="box wiggle">?</div></div>
+    <div class="abs rays" style="left: 730px; top: -70px; --t: calc(var(--q-gold) - .1)"></div>
+    <div class="abs spin in" style="--t: calc(var(--q-gold) - .05); left: 1080px; top: 280px; width: 800px; height: 800px; border-radius: 50%; background: repeating-conic-gradient(rgba(255,194,26,.3) 0 10deg, transparent 10deg 24deg); -webkit-mask: radial-gradient(circle, #000 20%, transparent 68%); mask: radial-gradient(circle, #000 20%, transparent 68%)"></div>
+    <div class="item gitem slam" style="--t: calc(var(--q-gold) - .08)">🍄<span class="name" style="font-size: 52px; color: var(--gold)">🌟 GOLDEN BOOST: 2× PROFIT</span></div>
+  </section>
+
+  <!-- ═══════════ 6. THE CROWN ═══════════ -->
+  <section class="scene" style="--from: var(--cut5); --to: var(--cut6)">
+    <div class="final sticker stampin out" style="--t: calc(var(--whistle) - .1); --t2: calc(var(--who) - .3)">FINAL</div>
+    <div class="kb stroke"><span class="slam" style="--t: var(--who)">WHO</span><span class="slam" style="--t: var(--really)">REALLY</span><span class="slam" style="--t: var(--knows); color: var(--gold)">KNOWS</span><span class="slam" style="--t: var(--ball); color: var(--gold)">BALL?</span></div>
+    <div class="pod" style="--t: calc(var(--biggest) - .35); left: 330px; height: 210px">2</div>
+    <div class="pod first" style="--t: calc(var(--biggest) - .2); left: 760px; height: 300px">1</div>
+    <div class="pod" style="--t: calc(var(--biggest) - .05); left: 1190px; height: 150px">3</div>
+    <div class="av fromB" style="--w: 300px; --t: calc(var(--biggest) - .25); left: 380px; bottom: 342px"><img src="avatars/goat-idle.webp" alt=""><span class="tag" style="top: -64px">Gus · 2,205</span></div>
+    <div class="av fromB" style="--w: 360px; --t: calc(var(--biggest) - .1); left: 780px; bottom: 428px"><div class="bounce" style="animation-duration: .6s"><img src="avatars/tiger-cheer.webp" alt="" style="width:360px;height:360px"></div><span class="tag" style="top: 366px; background: var(--gold); color: var(--ink); border-color: var(--ink); font-size: 36px; z-index: 3">Tig · 2,640</span></div>
+    <div class="av fromB" style="--w: 280px; --t: calc(var(--biggest) + .05); left: 1250px; bottom: 284px"><img src="avatars/raccoon-idle.webp" alt=""><span class="tag" style="top: -64px">Bandit · 1,480</span></div>
+    <div class="crown" style="left: 892px; top: 176px">👑</div>
+    <div class="abs rays" style="left: 210px; top: -330px; --t: calc(var(--crown) + .3)"></div>
+    <div id="confetti2"></div>
+  </section>
+
+  <!-- ═══════════ 7. MORE TO COME ═══════════ -->
+  <section class="scene" style="--from: var(--cut6); --to: 99">
+    <div class="wm stroke" style="top: 48px; font-size: 180px"><span class="slam" style="--t: calc(var(--bbc) - .05)">BAD</span><span class="slam g" style="--t: calc(var(--bbc) + .08)">BEAT</span><span class="slam" style="--t: calc(var(--bbc) + .2)">CLUB</span></div>
+    <div class="abs" style="left:0; right:0; top: 286px; text-align:center"><span class="pill pop out" style="--t: calc(var(--warmed) + .1); --t2: calc(var(--stay) - .12); background: var(--hot); font-family: var(--display); font-weight: 400; font-size: 60px">🔥 JUST GETTING WARMED UP</span></div>
+    <div class="card sticker" style="--t: var(--modes); left: 195px"><div class="e">🗓️</div><b>NEW MODES</b><span class="badge gold soon">COMING SOON</span></div>
+    <div class="card sticker" style="--t: var(--nitems); left: 720px"><div class="e">🎁</div><b>NEW ITEMS</b><span class="badge gold soon">COMING SOON</span></div>
+    <div class="card sticker" style="--t: var(--more); left: 1245px"><div class="e">✨</div><b style="font-size: 47px; margin-top: 14px">A WHOLE LOT MORE</b><span class="badge gold soon">ON THE WAY</span></div>
+    <div class="title stroke slam" style="--t: var(--stay); top: 292px; font-size: 270px; color: var(--gold)">STAY TUNED</div>
+    <div class="url pill pop" style="--t: calc(var(--stay) + .45)">bad-beat-club.netlify.app</div>
+    <div class="by in" style="--t: calc(var(--stay) + .8)">A TechBox Solutions game · Play money only, for fun</div>
+    <div id="lineup2"></div>
+    <div id="confetti3"></div>
+  </section>
+
+  <!-- transitions -->
+  <div class="wipe" style="--t: var(--cut1)"></div><div class="wipe" style="--t: var(--cut2)"></div><div class="wipe" style="--t: var(--cut3)"></div>
+  <div class="wipe" style="--t: var(--cut4)"></div><div class="wipe" style="--t: var(--cut5)"></div><div class="wipe" style="--t: var(--cut6)"></div>
+  <div class="flash" style="--t: var(--club)"></div><div class="flash" style="--t: var(--items)"></div><div class="flash" style="--t: var(--hit)"></div><div class="flash" style="--t: calc(var(--q-gold) - .08)"></div><div class="flash" style="--t: var(--stay)"></div>
+  <div id="caps"></div>
+</div>
+
+<script>
+const C = window.CUES;
+const $ = (id) => document.getElementById(id);
+// deterministic random so every render is identical
+let seed = 20261129;
+const rnd = () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const CAST = ['goat', 'shark', 'bear', 'goose', 'tiger', 'frog', 'pig', 'raccoon'];
+const NAMES = { goat: 'Gus', shark: 'Chompers', bear: 'Bruno', goose: 'Ace', tiger: 'Tig', frog: 'Hopper', pig: 'Hambone', raccoon: 'Bandit' };
+const av = (key, mood) => `<img src="avatars/${key}-${mood}.webp" alt="">`;
+
+// 1. opening line-up: everyone pops up along the bottom while "Ladies and gentlemen…" plays
+$('lineup1').innerHTML = CAST.map((k, i) =>
+  `<div class="av fromB" style="--w: 290px; left: ${-14 + i * 236}px; top: 700px; --t: ${(C.ladies - 0.1 + i * 0.2).toFixed(2)}"><div class="bob" style="--d: ${(i * 0.37).toFixed(2)}">${av(k, i % 2 ? 'idle' : 'cheer')}</div></div>`).join('');
+$('lineup2').innerHTML = CAST.map((k, i) =>
+  `<div class="av fromB" style="--w: 236px; left: ${30 + i * 236}px; top: 812px; --t: ${(C.bbc + 0.25 + i * 0.07).toFixed(2)}"><div class="bob" style="--d: ${(i * 0.41).toFixed(2)}">${av(k, i % 2 ? 'cheer' : 'idle')}</div></div>`).join('');
+
+// confetti bursts
+function confetti(el, t, n, ox, oy, spread = 1) {
+  const colors = ['#ffc21a', '#ff5a3c', '#3ddc84', '#7fe3ff', '#ff7ac6', '#b6f04a', '#fff6e8', '#3e7bff'];
+  let h = '';
+  for (let i = 0; i < n; i++) {
+    const a = rnd() * Math.PI * 2, r = (500 + rnd() * 900) * spread;
+    h += `<i class="conf" style="left:${ox}px; top:${oy}px; background:${colors[i % colors.length]}; --t:${(t + rnd() * 0.12).toFixed(3)}; --dur:${(1.3 + rnd() * 0.8).toFixed(2)}s; --dx:${(Math.cos(a) * r).toFixed(0)}px; --dy:${(Math.sin(a) * r * 0.7 + 760).toFixed(0)}px; --rot:${(rnd() * 1400 - 700).toFixed(0)}deg; width:${(14 + rnd() * 14).toFixed(0)}px; height:${(22 + rnd() * 20).toFixed(0)}px"></i>`;
+  }
+  el.innerHTML += h;
+}
+confetti($('confetti1'), C.club, 90, 960, 330);
+confetti($('confetti2'), C.crown + 0.35, 110, 960, 300);
+confetti($('confetti3'), C.stay, 100, 960, 420);
+
+// 2. buddies around the TV, each with a bankroll that counts up to 1,000
+const BUD = [['goat', 60, 470], ['shark', 300, 540], ['tiger', 1330, 540], ['pig', 1570, 470]];
+$('buddies').innerHTML = BUD.map(([k, x, y], i) =>
+  `<div class="av ${i < 2 ? 'fromL' : 'fromR'}" style="--w: 290px; left: ${x}px; top: ${y}px; --t: ${(C.buddies + i * 0.11).toFixed(2)}">
+     <div class="bob" style="--d: ${i * 0.3}">${av(k, i % 2 ? 'cheer' : 'idle')}</div>
+     <span class="tag" style="top: 292px">${NAMES[k]}</span>
+     <span class="bank pop" style="--t: ${(C.bucks + 0.15 + i * 0.09).toFixed(2)}">🪙 <span data-count='{"from":0,"to":1000,"at":"thousand-.35","dur":0.8}'>0</span></span>
+   </div>`).join('');
+
+// 4a. the items fan out around "ITEMS!"
+const ITEMS = [['🍄', 'Boost', '--boost'], ['🛡️', 'Shield', '--shield'], ['🍌', 'Jinx', '--jinx'], ['🧊', 'Freeze', '--freeze'], ['🔵', 'Blue Shell', '--shell'], ['☂️', 'Mulligan', '--mulligan'], ['🔀', 'Swap', '--swap']];
+const SPOTS = [[150, 150], [470, 60], [1260, 60], [1580, 150], [230, 700], [865, 760], [1500, 700]];
+$('itemfan').innerHTML = ITEMS.map(([e, n, c], i) =>
+  `<div class="item pop" style="--c: var(${c}); left: ${SPOTS[i][0]}px; top: ${SPOTS[i][1]}px; --t: ${(C.items + 0.1 + i * 0.07).toFixed(2)}"><span class="bob" style="--d:${i * 0.2}; display:block">${e}</span><span class="name">${n}</span></div>`).join('');
+
+// 4d. coins skim from the jinxed ticket to Bandit
+$('coins').innerHTML = [0, 1, 2, 3, 4, 5].map((i) =>
+  `<div class="coin fly" style="left: ${760 + (i % 3) * 30}px; top: ${760 - (i % 2) * 40}px; --t: ${(C.banana + 0.7 + i * 0.09).toFixed(2)}; --dx: ${620 - (i % 3) * 30}px; --dy: -160px; --arc: 200px; --rot: 360deg; --dur: .5s; opacity: 0">🪙</div>`).join('');
+
+// 4e. the race: Gus is way out front… until the shell lands
+const RACE = [['goat', 1170, '2,450', true], ['tiger', 760, '1,640'], ['raccoon', 600, '1,480'], ['pig', 470, '1,210'], ['frog', 280, '880']];
+$('track').innerHTML = RACE.map(([k, x, bank, lead], i) => {
+  const y = 150 + i * 152;
+  const lane = `<div class="lane" style="top: ${y}px"></div>`;
+  if (lead) return lane + `
+    <i class="speed" style="left: ${x - 60}px; top: ${y + 30}px; width: 190px"></i><i class="speed" style="left: ${x - 130}px; top: ${y + 68}px; width: 250px; --d: .12s"></i><i class="speed" style="left: ${x - 40}px; top: ${y + 104}px; width: 170px; --d: .25s"></i>
+    <div class="racer lead" style="left: ${x}px; top: ${y - 34}px">
+      <div class="dizzy" style="position:absolute; inset:0">
+        <div class="av out" style="--t2: var(--hit)"><div class="bounce">${av(k, 'cheer')}</div></div>
+        <div class="av in" style="--t: var(--hit); animation-duration: .01s">${av(k, 'ouch')}</div>
+      </div>
+      <div class="abs crownfly" style="left: 46px; top: -58px; font-size: 96px">👑</div>
+      <span class="btag"><span data-count='{"from":2450,"to":2205,"at":"hit+.2","dur":0.7}'>2,450</span></span>
+    </div>`;
+  return lane + `<div class="racer" style="left: ${x}px; top: ${y - 34}px">
+      <div class="av out" style="--t2: calc(var(--hit) + .3)"><div class="bob" style="--d:${i * 0.3}">${av(k, 'idle')}</div></div>
+      <div class="av in" style="--t: calc(var(--hit) + .3)"><div class="bounce" style="--d:${i * 0.13}">${av(k, 'cheer')}</div></div>
+      <span class="btag">${bank}</span>
+      <span class="abs pop" style="--t: ${(C.oh + 0.1 + i * 0.22).toFixed(2)}; left: 138px; top: -44px; font-size: 74px; rotate: 14deg">😂</span>
+    </div>`;
+}).join('');
+// the shell itself: drawn, not an emoji
+$('shell').innerHTML = `<svg viewBox="0 0 200 200" width="170" height="170">
+  <path d="M30 120 L8 86 L46 98 Z M170 120 L192 86 L154 98 Z" fill="#fff" stroke="#0e0720" stroke-width="8" stroke-linejoin="round"/>
+  <ellipse cx="100" cy="128" rx="84" ry="46" fill="#fff6e8" stroke="#0e0720" stroke-width="9"/>
+  <path d="M22 122 C22 52 60 22 100 22 C140 22 178 52 178 122 C150 138 50 138 22 122 Z" fill="#3e7bff" stroke="#0e0720" stroke-width="9"/>
+  <path d="M100 26 L100 132 M48 60 L152 60 M30 96 L170 96 M62 30 L44 128 M138 30 L156 128" stroke="#1f4fd6" stroke-width="6" fill="none"/>
+  <path d="M100 4 L112 34 L88 34 Z M52 22 L70 46 L46 52 Z M148 22 L154 52 L130 46 Z" fill="#fff" stroke="#0e0720" stroke-width="7" stroke-linejoin="round"/>
+</svg>`;
+
+// 5. streak flames light one by one on "Stack five in a row"
+$('flames').innerHTML = [0, 1, 2, 3, 4].map((i) => `<div class="f"><span class="pop" style="--t: ${(C.stack + 0.05 + i * 0.17).toFixed(2)}">🔥</span></div>`).join('');
+
+// captions: one phrase at a time, cut at sentence ends
+(function () {
+  const groups = []; let cur = [];
+  TL.words.forEach((w, i) => {
+    cur.push(w);
+    const next = TL.words[i + 1];
+    if (/[.!?…]$/.test(w.w) || !next || next.scene !== w.scene || (cur.length >= 7 && /,$/.test(w.w))) { groups.push(cur); cur = []; }
+  });
+  $('caps').innerHTML = groups.map((g, i) => {
+    const t = g[0].s - 0.06, t2 = groups[i + 1] ? Math.min(groups[i + 1][0].s - 0.18, g[g.length - 1].e + 0.7) : g[g.length - 1].e + 0.7;
+    return `<div class="cap" style="--t:${t.toFixed(3)}; --t2:${t2.toFixed(3)}">${g.map((w) => w.w).join(' ')}</div>`;
+  }).join('');
+})();
+
+// numbers that count, clocks that tick, odds that move
+const cueTime = (expr) => { const m = /^([a-z]\w*)\s*([+-]\s*[\d.]+)?$/i.exec(String(expr)); return m ? C[m[1]] + (m[2] ? parseFloat(m[2].replace(/\s/g, '')) : 0) : Number(expr); };
+const counts = [...document.querySelectorAll('[data-count]')].map((el) => { const o = JSON.parse(el.dataset.count); return { el, ...o, at: cueTime(o.at) }; });
+const timers = [...document.querySelectorAll('[data-timer]')].map((el) => { const o = JSON.parse(el.dataset.timer); return { el, ...o, at: cueTime(o.at) }; });
+const swaps = [...document.querySelectorAll('[data-swap]')].map((el) => ({ el, list: JSON.parse(el.dataset.swap).map(([t, h]) => [cueTime(t), h]) }));
+function tick(t) {
+  for (const c of counts) {
+    const k = Math.min(1, Math.max(0, (t - c.at) / c.dur)), e = 1 - Math.pow(1 - k, 3);
+    c.el.textContent = Math.round(c.from + (c.to - c.from) * e).toLocaleString('en-US');
+  }
+  for (const c of timers) {
+    const left = Math.max(0, Math.ceil(c.from - Math.max(0, t - c.at)));
+    c.el.textContent = c.sec ? String(left).padStart(2, '0') : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  }
+  for (const s of swaps) { let h = s.list[0][1]; for (const [at, html] of s.list) if (t >= at) h = html; if (s.el._h !== h) { s.el.innerHTML = h; s.el._h = h; } }
+}
+
+// The renderer drives time: every animation is paused and seeked, so frames are exact.
+let anims = [];
+window.ready = Promise.all([document.fonts.ready, ...[...document.images].map((im) => im.decode().catch(() => {}))]).then(() => {
+  anims = document.getAnimations();
+  anims.forEach((a) => a.pause());
+  window.seek(0);
+  return anims.length;
+});
+window.seek = (t) => { const ms = t * 1000; for (const a of anims) a.currentTime = ms; tick(t); };
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+frames/
+preview/
+audio/take*.mp3
+audio/take*.json
+audio/vo_timed.wav
+audio/vo_proc.wav
+audio/mix.wav
+audio/mix_check.mp3
+audio/sfx.log
+avatars/*.log
+bad-beat-club-intro.mp4
