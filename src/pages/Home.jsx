@@ -6,6 +6,7 @@ import { CHARACTERS, preloadSprites } from '../lib/characters.js';
 import CharacterPicker from '../components/CharacterPicker.jsx';
 import { todayBounds } from '../lib/day.js';
 import LengthPicker from '../components/LengthPicker.jsx';
+import StartPlaying, { goToStart } from '../components/StartPlaying.jsx';
 import { useToast } from '../components/Toasts.jsx';
 
 function HostForm() {
@@ -37,7 +38,7 @@ function HostForm() {
     }
   };
   return (
-    <form className="panel" onSubmit={submit}>
+    <form className="panel" id="start" onSubmit={submit}>
       <h2>Host a room</h2>
       <label className="field">
         <span>Room name</span>
@@ -164,8 +165,13 @@ function JoinForm() {
 
 export default function Home() {
   useEffect(() => preloadSprites(), []);
+  // Arriving from a "Start playing" button on another page (/#start): jump to the form.
+  useEffect(() => {
+    if (window.location.hash === '#start') setTimeout(goToStart, 150);
+  }, []);
   return (
     <div className="home">
+      <StartPlaying />
       <header className="hero">
         <h1 className="wordmark">Bad Beat Club</h1>
         <p className="hero-sub">

@@ -27,6 +27,7 @@ import Podium from '../components/Podium.jsx';
 import Avatar from '../components/Avatar.jsx';
 import CharacterPicker from '../components/CharacterPicker.jsx';
 import { useToast } from '../components/Toasts.jsx';
+import StartPlaying from '../components/StartPlaying.jsx';
 
 function JoinRoom({ room, players, onJoined }) {
   const toast = useToast();
@@ -316,6 +317,7 @@ export default function Room() {
   if (r.status === 'notfound')
     return (
       <main className="center-page">
+        <StartPlaying />
         <div className="panel">
           <h1>No room called {code.toUpperCase()}</h1>
           <p className="muted">Check the code with your host, or start your own room.</p>
@@ -415,6 +417,7 @@ export default function Room() {
       <GameClock room={r.room} games={games} now={now} pendingTickets={Object.values(r.bets).filter((b) => b.status === 'pending').length} />
 
       {closed && <Podium players={players} room={r.room} />}
+      {closed && <StartPlaying corner="bottom" label="Start a new game" />}
 
       <div className="room-body">
         <main className="room-main">
