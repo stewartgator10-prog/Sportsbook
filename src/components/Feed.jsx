@@ -49,8 +49,9 @@ export default function Feed({ events, bets, legsByBet, players, reactionsByBet,
           icon = ITEMS[pl.item]?.emoji;
         } else if (e.kind === 'item_drop') {
           cls += ' feed-drop';
-        } else if (e.kind.startsWith('call_') || e.kind === 'calls_drafted') {
+        } else if (e.kind.startsWith('call_') || e.kind === 'calls_drafted' || e.kind === 'auto_calls') {
           cls += ' feed-call';
+          icon = '⚡';
         } else if (e.kind === 'bet_settled') {
           cls += ` feed-settle settle-${pl.bad_beat ? 'badbeat' : pl.status}`;
         } else if (e.kind === 'props_added' || e.kind === 'bookie_error') {
@@ -72,7 +73,7 @@ export default function Feed({ events, bets, legsByBet, players, reactionsByBet,
                 {icon || '•'}
               </span>
             )}
-            <span className="feed-msg">{['item_used', 'ai_graded', 'host_final'].includes(e.kind) ? e.message.replace(/^\S+\s/, '') : e.message}</span>
+            <span className="feed-msg">{['item_used', 'ai_graded', 'host_final'].includes(e.kind) ? e.message.replace(/^\S+\s/, '') : e.message.replace(/^⚡\s/, '')}</span>
             <time className="feed-time">{timeAgo(e.created_at)}</time>
           </li>
         );

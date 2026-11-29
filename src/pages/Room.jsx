@@ -91,7 +91,11 @@ export default function Room() {
     for (const b of Object.values(r.bets)) if (b.status === 'pending') m[b.player_id] = (m[b.player_id] || 0) + Number(b.stake);
     return m;
   }, [r.bets]);
-  const ticketGameIds = useMemo(() => Object.values(r.legs).map((l) => l.game_id).filter(Boolean), [r.legs]);
+  // Games referenced by tickets or Quick Calls load even if they're off the board.
+  const ticketGameIds = useMemo(
+    () => [...Object.values(r.legs).map((l) => l.game_id), ...Object.values(r.calls).map((c) => c.game_id)].filter(Boolean),
+    [r.legs, r.calls],
+  );
   const { games, demo, syncing } = useGames(r.room?.sports, ticketGameIds);
 
   // Nudge settlement while bets ride on games that should be finishing.

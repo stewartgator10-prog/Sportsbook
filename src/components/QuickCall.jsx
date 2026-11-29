@@ -93,10 +93,13 @@ export default function QuickCall({ seat, me, calls, answers, now, frozen, games
             <button type="button" className="qc-bar" onClick={() => setMinimized((m) => ({ ...m, [call.id]: false }))} aria-label="Open Quick Call">
               <span className="qc-bar-icon" aria-hidden="true">{kind.icon}</span>
               <span className="qc-bar-q">
-                {game && <small>{nick(game.away_team)} @ {nick(game.home_team)}</small>}
-                {call.question}
+                <span className="qc-bar-text">{call.question}</span>
+                <small>
+                  {game ? `${nick(game.away_team)} @ ${nick(game.home_team)}. ` : ''}
+                  {myLabel ? `You: ${myLabel}` : lockedOut ? 'Locked' : 'Tap to answer'}
+                  {lockedOut && myLabel ? `. ${kind.waiting}` : ''}
+                </small>
               </span>
-              <span className="qc-bar-me">{myLabel ? `You: ${myLabel}` : lockedOut ? 'Locked' : 'Tap to answer'}</span>
               <span className="qc-timer" style={{ '--p': lockedOut ? 0 : left / totalSecs }}>
                 {lockedOut ? '⏳' : clock}
               </span>

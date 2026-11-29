@@ -929,8 +929,9 @@ body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--gr
 /* ───────── Quick Calls 2.0 ───────── */
 .qc-tag { display: grid; line-height: 1.1; }
 .qc-game { font-family: var(--body); font-size: 0.72rem; font-weight: 700; opacity: 0.75; }
-.qc-bar-q { display: grid; line-height: 1.15; }
-.qc-bar-q small { font-size: 0.68rem; font-weight: 700; opacity: 0.7; }
+.qc-bar-q { display: grid; line-height: 1.2; min-width: 0; }
+.qc-bar-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qc-bar-q small { font-size: 0.72rem; font-weight: 600; opacity: 0.8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .auto-toggle {
   display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 12px;
   background: var(--grape-3); border: 2px dashed rgba(255, 246, 232, 0.25); border-radius: 14px;
