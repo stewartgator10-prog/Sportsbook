@@ -29,10 +29,17 @@ Play money only: no deposits, no cash-outs, no prizes.
 |---|---|
 | `SUPABASE_SERVICE_ROLE_KEY` | Writes the shared odds/scores cache (Supabase → Project Settings → API) |
 | `ODDS_API_KEY` | Live lines and scores from the-odds-api.com. Without it, the board shows demo games. |
-| `ANTHROPIC_API_KEY` | The Bookie's props and Quick Calls (console.anthropic.com) |
+| `ANTHROPIC_API_KEY` | The Bookie's props and Quick Calls, and Haiku prop grading (console.anthropic.com) |
+| `BACKUP_ODDS_API` | Sports Game Odds key: NFL TD-scorer props, backup finals, and a second source for TD grading. Use underscores; Netlify functions can't read hyphenated names. |
 | `ODDS_TTL_MINUTES` | Optional. How long odds are cached per sport (default 60). |
 
 The Supabase URL and publishable key are public and live in `src/config.js`.
+
+After changing a variable, redeploy (functions only read variables at deploy time), then open `/api/health` to see which keys the functions can see (true/false only, never values).
+
+## Grading
+
+Every 2 minutes while bets ride on games in progress: ESPN's free scoreboard (live scores and finals), then Sports Game Odds near the end of a game, then The Odds API (a 1-credit live check, and a 2-credit final call only when a game has dropped off the live list). Moneylines, spreads and totals are graded by math. Player TD props and game props are graded by Claude Haiku from the play-by-play, and settle on their own only when Haiku is confident and no second source disagrees; anything else goes to the host's Live games card with Haiku's suggestion. The host can also enter a final score for any game.
 
 ## Develop
 
