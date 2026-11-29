@@ -1099,3 +1099,5 @@ body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--gr
 .start-playing:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--ink); }
 #start { scroll-margin-top: 80px; }
 @media (max-width: 520px) { .start-playing { font-size: 1rem; padding: 8px 16px; min-height: 44px; } }
+/* phones: drop the title below the corner Start playing button */
+@media (max-width: 760px) { .hero { padding-top: 70px; } }
