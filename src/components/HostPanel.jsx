@@ -3,6 +3,62 @@ import { api } from '../lib/api.js';
 import { fmtAm } from '../lib/format.js';
 import { onSlate } from '../lib/day.js';
 import { useToast } from './Toasts.jsx';
+import { LENGTHS, fmtLength } from './LengthPicker.jsx';
+
+// How long the game runs: fixed lengths from when the room opened, +30 min, until a game
+// ends, or open-ended. When it runs out, betting closes and the winner is crowned.
+function LengthHost({ seat, room, games }) {
+  const [busy, run] = useAction();
+  const [gameId, setGameId] = useState('');
+  const elapsed = (Date.now() - new Date(room.created_at).getTime()) / 60_000;
+  const timeUp = room.ends_at && new Date(room.ends_at).getTime() <= Date.now();
+  const options = Object.values(games)
+    .filter((g) => !g.completed && g.live_state !== 'post')
+    .sort((a, b) => new Date(a.commence_time) - new Date(b.commence_time));
+  const endGame = room.end_game_id ? games[room.end_game_id] : null;
+  const now = room.end_game_id
+    ? `Ends when ${endGame ? `${endGame.away_team} @ ${endGame.home_team}` : 'the featured game'} goes final.`
+    : room.length_minutes
+      ? `${fmtLength(room.length_minutes)} from the start. Final whistle at ${new Date(room.ends_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`
+      : 'No clock. The game runs until you end it.';
+  const set = (minutes, endGameId = null) => run(() => api.setGameLength(seat, minutes, endGameId), 'Game length updated ⏱');
+  return (
+    <section className="host-card">
+      <h3>⏱ Game length</h3>
+      <p className="muted">
+        {timeUp ? "Time's up: betting is closed and the winner is crowned when open tickets settle. Add time to reopen betting." : now}
+      </p>
+      <div className="chip-row wrap">
+        {LENGTHS.map(([m, label]) => {
+          const tooShort = m && m <= elapsed + 5;
+          return (
+            <button type="button" key={label} className={`chip ${!room.end_game_id && room.length_minutes === m ? 'on' : ''}`} disabled={busy || tooShort} onClick={() => set(m)}>
+              {label}
+            </button>
+          );
+        })}
+        {(room.length_minutes || timeUp) && (
+          <button type="button" className="chip" disabled={busy} onClick={() => set(Math.max(room.length_minutes || 0, Math.ceil(elapsed)) + 30)}>
+            +30 min
+          </button>
+        )}
+      </div>
+      <div className="btn-row">
+        <select value={gameId} onChange={(e) => setGameId(e.target.value)} aria-label="End when this game goes final">
+          <option value="">End when a game goes final…</option>
+          {options.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.away_team} @ {g.home_team}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="btn btn-ghost" disabled={busy || !gameId} onClick={() => set(null, gameId)}>
+          Set
+        </button>
+      </div>
+    </section>
+  );
+}
 
 function useAction() {
   const toast = useToast();
@@ -517,6 +573,7 @@ export default function HostPanel({ seat, room, calls, answers, markets, games, 
           Game on a laptop hooked to the TV? Open TV mode there and pop out the overlay: it floats over the game, even full screen.
         </p>
       </section>
+      <LengthHost seat={seat} room={room} games={slate} />
       <QuickCallsHost seat={seat} room={room} calls={calls} answers={answers} games={slate} events={events} />
       <BotsHost seat={seat} players={players} />
       <PropsHost seat={seat} markets={markets} games={slate} events={events} />

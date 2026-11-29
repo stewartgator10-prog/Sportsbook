@@ -147,6 +147,7 @@ export default async (req) => {
   const { data: me } = await sb.from('bbc_players').select('room_id').eq('id', body.playerId).single();
   const { data: room } = await sb.from('bbc_rooms').select('*').eq('id', me.room_id).single();
   if (room.status !== 'open') return json({ ok: true, skipped: 'closed' });
+  if (room.ends_at && new Date(room.ends_at).getTime() <= Date.now()) return json({ ok: true, skipped: 'time is up' });
 
   // Full Haiku turns: at most once a minute per room. Quick Call answers skip the throttle
   // (they're cheap, answer only unanswered calls, and a snap call can't wait).

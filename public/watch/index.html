@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Bad Beat Club: the 1-minute intro</title>
+  <meta name="description" content="Grab a room with your buddies, watch the game, and see who knows ball best. Real lines, play money, and items to throw at your friends." />
+  <meta name="theme-color" content="#20123a" />
+  <link rel="canonical" href="https://bad-beat-club.netlify.app/watch/" />
+
+  <!-- link previews (texts, Slack, social) -->
+  <meta property="og:type" content="video.other" />
+  <meta property="og:site_name" content="Bad Beat Club" />
+  <meta property="og:title" content="Bad Beat Club: the 1-minute intro" />
+  <meta property="og:description" content="Grab a room with your buddies, watch the game, and see who knows ball best. Play money, real lines, and Blue Shells." />
+  <meta property="og:url" content="https://bad-beat-club.netlify.app/watch/" />
+  <meta property="og:image" content="https://bad-beat-club.netlify.app/media/intro-poster.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="676" />
+  <meta property="og:video" content="https://bad-beat-club.netlify.app/media/bad-beat-club-intro.mp4" />
+  <meta property="og:video:secure_url" content="https://bad-beat-club.netlify.app/media/bad-beat-club-intro.mp4" />
+  <meta property="og:video:type" content="video/mp4" />
+  <meta property="og:video:width" content="1920" />
+  <meta property="og:video:height" content="1080" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Bad Beat Club: the 1-minute intro" />
+  <meta name="twitter:description" content="Grab a room with your buddies, watch the game, and see who knows ball best." />
+  <meta name="twitter:image" content="https://bad-beat-club.netlify.app/media/intro-poster.jpg" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;700&family=Lilita+One&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --grape: #20123a; --grape-2: #2c1a4f; --grape-3: #3b2669; --ink: #0e0720; --text: #fff6e8; --muted: #b9a9dc;
+      --go: #3ddc84; --go-ink: #0b3b22; --gold: #ffc21a; --hot: #ff5a3c;
+      --display: 'Lilita One', 'Arial Rounded MT Bold', system-ui, sans-serif;
+      --body: 'Lexend', system-ui, -apple-system, 'Segoe UI', sans-serif;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      min-height: 100dvh; font-family: var(--body); color: var(--text);
+      background: radial-gradient(1100px 700px at 50% 0%, #3f2872 0%, var(--grape-2) 45%, var(--grape) 100%) fixed;
+    }
+    a { color: inherit; }
+    .start {
+      position: fixed; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); z-index: 10;
+      display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; min-height: 48px;
+      background: var(--go); color: var(--go-ink); text-decoration: none; font-family: var(--display); font-size: 1.2rem; letter-spacing: .02em;
+      border: 3px solid var(--ink); border-radius: 99px; box-shadow: 0 5px 0 var(--ink), 0 10px 24px rgba(0,0,0,.35);
+      transition: transform .12s;
+    }
+    .start:hover { transform: translateY(-2px); }
+    .start:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--ink); }
+    main { max-width: 1060px; margin: 0 auto; padding: 84px 16px 40px; }
+    .brand { display: inline-block; font-family: var(--display); font-size: 1.6rem; text-decoration: none; color: var(--text);
+      -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--ink); transform: rotate(-2deg);
+      position: fixed; top: max(18px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); z-index: 10; }
+    h1 { font-family: var(--display); font-weight: 400; font-size: clamp(2rem, 6vw, 3.4rem); line-height: 1; margin: 0 0 8px; text-align: center; }
+    .lede { text-align: center; color: var(--muted); max-width: 36em; margin: 0 auto 22px; font-size: 1.05rem; line-height: 1.5; }
+    .player { position: relative; border: 4px solid var(--ink); border-radius: 22px; overflow: hidden; background: #000;
+      box-shadow: 0 8px 0 var(--ink), 0 30px 60px rgba(0,0,0,.45); aspect-ratio: 16 / 9; }
+    .player video { display: block; width: 100%; height: 100%; }
+    .share { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 22px 0 8px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 10px 20px; cursor: pointer;
+      font: 700 1rem var(--body); color: var(--text); background: var(--grape-3); text-decoration: none;
+      border: 3px solid var(--ink); border-radius: 99px; box-shadow: 0 4px 0 var(--ink); }
+    .btn.primary { background: var(--hot); color: #fff; }
+    .btn:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--ink); }
+    .status { text-align: center; min-height: 1.4em; color: var(--go); font-weight: 600; margin: 6px 0 0; }
+    .how { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 26px; }
+    .how div { background: var(--grape-2); border: 3px solid var(--ink); border-radius: 18px; padding: 16px; box-shadow: 0 4px 0 var(--ink); }
+    .how b { display: block; font-family: var(--display); font-weight: 400; font-size: 1.3rem; margin-bottom: 4px; }
+    .how span { color: var(--muted); line-height: 1.45; font-size: .95rem; }
+    .cta { text-align: center; margin: 30px 0 10px; }
+    .cta .btn { background: var(--go); color: var(--go-ink); font-family: var(--display); font-weight: 400; font-size: 1.35rem; padding: 14px 30px; }
+    footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 10px 16px 30px; }
+    @media (max-width: 520px) {
+      .brand { font-size: 1.25rem; top: max(22px, env(safe-area-inset-top)); }
+      .start { font-size: 1.05rem; padding: 10px 16px; }
+      main { padding-top: 80px; }
+    }
+  </style>
+</head>
+<body>
+  <a class="brand" href="/">Bad Beat Club</a>
+  <a class="start" href="/">▶ Start playing</a>
+
+  <main>
+    <h1>Who really knows ball?</h1>
+    <p class="lede">Grab a room with your buddies, put the game on, and find out. Real lines, play money, and a pocketful of items to throw at each other.</p>
+
+    <div class="player">
+      <video id="intro" controls playsinline preload="metadata" poster="/media/intro-poster.jpg">
+        <source src="/media/bad-beat-club-intro.mp4" type="video/mp4" />
+        Your browser can't play this video. <a href="/media/bad-beat-club-intro.mp4">Download it</a>.
+      </video>
+    </div>
+
+    <div class="share">
+      <button class="btn primary" id="share" type="button">📣 Share with the group chat</button>
+      <button class="btn" id="copy" type="button">🔗 Copy link</button>
+      <a class="btn" id="text" href="#">💬 Text it</a>
+    </div>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+
+    <section class="how" aria-label="How it works">
+      <div><b>🏠 Grab a room</b><span>Share a 5-letter code. Everyone starts with the same stack of Bucks.</span></div>
+      <div><b>🎟️ Make your picks</b><span>Real lines, parlays, same-game parlays and 90-second live windows.</span></div>
+      <div><b>🍌 Throw items</b><span>Boost, Freeze, Jinx and Blue Shell your buddies all game long.</span></div>
+      <div><b>🏆 Take the crown</b><span>Biggest bankroll at the final whistle wins. Bragging rights only.</span></div>
+    </section>
+
+    <div class="cta"><a class="btn" href="/">Start a room</a></div>
+  </main>
+  <footer>Play money only: no deposits, no cash-outs, no prizes. Built by <a href="https://techboxsolution.com/" target="_blank" rel="noreferrer">TechBox Solutions</a>.</footer>
+
+  <script>
+    const url = 'https://bad-beat-club.netlify.app/watch/';
+    const blurb = 'Bad Beat Club: grab a room, watch the game, and see who knows ball best 🏈';
+    const status = document.getElementById('status');
+    const say = (m) => { status.textContent = m; setTimeout(() => { if (status.textContent === m) status.textContent = ''; }, 2600); };
+    const copy = async () => {
+      try { await navigator.clipboard.writeText(url); say('Link copied. Paste it in the group chat.'); }
+      catch { window.prompt('Copy this link:', url); }
+    };
+    document.getElementById('copy').addEventListener('click', copy);
+    document.getElementById('share').addEventListener('click', async () => {
+      if (navigator.share) {
+        try { await navigator.share({ title: 'Bad Beat Club', text: blurb, url }); } catch { /* closed the sheet */ }
+      } else copy();
+    });
+    // sms: with a body works on iOS (&body) and Android (?body)
+    const sep = /iPhone|iPad|iPod/.test(navigator.userAgent) ? '&' : '?';
+    document.getElementById('text').href = `sms:${sep}body=${encodeURIComponent(`${blurb} ${url}`)}`;
+  </script>
+</body>
+</html>

@@ -14,6 +14,15 @@ export default async () => {
   const live = await runLiveChecks(sb).catch((e) => ({ errors: [e.message] }));
   if (live.voided?.length || live.errors?.length) console.log('live checks', JSON.stringify(live));
   const result = await runGrading(sb);
+  // Game clocks: rooms whose time is up (or whose "ends with" game went final) get crowned
+  // once their open tickets settle. Grading runs first so a final bet can settle this pass.
+  const nowIso = new Date().toISOString();
+  const { data: due } = await sb.from('bbc_rooms').select('id').eq('status', 'open').or(`ends_at.lte.${nowIso},and(end_game_id.not.is.null,ends_at.is.null)`);
+  for (const r of due || []) {
+    const { data: state, error } = await sb.rpc('bbc_check_room_end', { p_room: r.id });
+    if (error) console.error('room clock', r.id, error.message);
+    else if (state !== 'running') console.log('room clock', r.id, state);
+  }
   if (result.tracked || result.errors.length) console.log('grading', JSON.stringify(result));
   // Backup settling for auto Quick Calls whose host phone went quiet (no new calls are written here).
   const { data: rooms } = await sb.from('bbc_calls').select('room_id').eq('source', 'auto').eq('status', 'open').lt('closes_at', new Date().toISOString());

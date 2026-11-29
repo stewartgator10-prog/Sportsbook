@@ -65,6 +65,9 @@ export default function Feed({ events, bets, legsByBet, players, reactionsByBet,
         } else if (e.kind === 'ai_graded' || e.kind === 'host_final') {
           cls += ' feed-bookie';
           icon = e.kind === 'ai_graded' ? '🤖' : '🏁';
+        } else if (e.kind === 'game_length' || e.kind === 'last_call') {
+          cls += ' feed-bookie';
+          icon = e.kind === 'last_call' ? '⏰' : '⏱';
         } else if (e.kind === 'live_open') {
           cls += ' feed-live';
           icon = '🔴';
@@ -84,7 +87,7 @@ export default function Feed({ events, bets, legsByBet, players, reactionsByBet,
                 {icon || '•'}
               </span>
             )}
-            <span className="feed-msg">{['item_used', 'ai_graded', 'host_final', 'live_open', 'live_void'].includes(e.kind) ? e.message.replace(/^\S+\s/, '') : e.message.replace(/^⚡\s/, '')}</span>
+            <span className="feed-msg">{['item_used', 'ai_graded', 'host_final', 'live_open', 'live_void', 'game_length', 'last_call'].includes(e.kind) ? e.message.replace(/^\S+\s/, '') : e.message.replace(/^⚡\s/, '')}</span>
             <time className="feed-time">{timeAgo(e.created_at)}</time>
           </li>
         );

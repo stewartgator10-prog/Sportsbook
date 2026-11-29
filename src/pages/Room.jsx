@@ -17,6 +17,8 @@ import BetSlip from '../components/BetSlip.jsx';
 import Ticket from '../components/Ticket.jsx';
 import Feed from '../components/Feed.jsx';
 import ChatBox from '../components/ChatBox.jsx';
+import GameClock, { timeUp } from '../components/GameClock.jsx';
+import Tutorial, { tutorialSeen } from '../components/Tutorial.jsx';
 import ItemTray from '../components/ItemTray.jsx';
 import QuickCall, { KIND } from '../components/QuickCall.jsx';
 import HostPanel from '../components/HostPanel.jsx';
@@ -129,6 +131,14 @@ export default function Room() {
     });
   }, []);
   const frozen = me?.frozen_until && new Date(me.frozen_until).getTime() > now;
+  const clockOut = timeUp(r.room, now);
+
+  // First time this device sits down in a room: walk them through it.
+  const [tutOpen, setTutOpen] = useState(false);
+  const roomOpenNow = r.room?.status === 'open';
+  useEffect(() => {
+    if (me?.id && roomOpenNow && !tutorialSeen()) setTutOpen(true);
+  }, [me?.id, roomOpenNow]);
 
   // ── Live windows: per game, the open window (if any), loading state, and my resets left ──
   const liveByGame = useMemo(() => {
@@ -388,6 +398,9 @@ export default function Room() {
         <button type="button" className="room-code" onClick={shareInvite} aria-label={`Room code ${r.room.code}. Share invite`}>
           {r.room.code}
         </button>
+        <button type="button" className="help-btn" onClick={() => setTutOpen(true)} aria-label="How to play">
+          ?
+        </button>
         {me && (
           <span className="me">
             <Avatar avatar={me.avatar} size={40} frozen={frozen} shielded={me.shielded} onFire={me.streak >= 3} react={moods[me.id]} />
@@ -398,6 +411,8 @@ export default function Room() {
           </span>
         )}
       </header>
+
+      <GameClock room={r.room} games={games} now={now} pendingTickets={Object.values(r.bets).filter((b) => b.status === 'pending').length} />
 
       {closed && <Podium players={players} room={r.room} />}
 
@@ -416,7 +431,7 @@ export default function Room() {
                 syncing={syncing}
                 now={now}
                 live={liveByGame}
-                onGoLive={me && !closed && !frozen ? goLive : null}
+                onGoLive={me && !closed && !frozen && !clockOut ? goLive : null}
                 going={going}
                 room={r.room}
               />
@@ -481,6 +496,7 @@ export default function Room() {
             expanded={slipOpen}
             setExpanded={setSlipOpen}
             liveOpen={(gameId) => !!liveByGame[gameId]?.open}
+            timeUp={clockOut}
           />
           <ItemTray seat={seat} me={me} items={r.items} players={r.players} bets={r.bets} legsByBet={legsByBet} frozen={frozen} />
         </div>
@@ -504,6 +520,7 @@ export default function Room() {
       </nav>
 
       {me && <HitFlash react={moods[me.id]} frozenUntil={me.frozen_until} now={now} />}
+      <Tutorial open={tutOpen} onClose={() => setTutOpen(false)} room={r.room} avatar={me?.avatar} bank={r.room.starting_bank} />
     </div>
   );
 }

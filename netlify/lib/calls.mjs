@@ -301,6 +301,7 @@ export async function runRoomCalls(sb, room, { generate = true } = {}) {
 
   // 2. maybe post a new one
   if (!generate || !room.auto_calls || room.status !== 'open') return out;
+  if (room.ends_at && new Date(room.ends_at).getTime() <= Date.now()) return out; // time's up: no new calls
   const sports = (room.sports || []).filter((s) => AUTO_SPORTS.has(s));
   if (!sports.length) return out;
   const gap = (150 + Math.random() * 120) * 1000; // roughly every 2.5 to 4.5 minutes

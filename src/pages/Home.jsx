@@ -5,6 +5,7 @@ import { SPORTS } from '../lib/sports.js';
 import { CHARACTERS, preloadSprites } from '../lib/characters.js';
 import CharacterPicker from '../components/CharacterPicker.jsx';
 import { todayBounds } from '../lib/day.js';
+import LengthPicker from '../components/LengthPicker.jsx';
 import { useToast } from '../components/Toasts.jsx';
 
 function HostForm() {
@@ -15,6 +16,7 @@ function HostForm() {
   const [avatar, setAvatar] = useState('goat');
   const [sports, setSports] = useState(['americanfootball_nfl', 'americanfootball_ncaaf', 'basketball_nba']);
   const [bank, setBank] = useState(1000);
+  const [length, setLength] = useState(180);
   const [busy, setBusy] = useState(false);
   const toggle = (k) => setSports((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
   const submit = async (e) => {
@@ -27,6 +29,7 @@ function HostForm() {
       // A room is one game night: today's slate in this device's time zone.
       const day = todayBounds();
       await api.setGameDay(seat, day.from, day.until);
+      if (length) await api.setGameLength(seat, length);
       nav(`/r/${r.code}`);
     } catch (err) {
       toast(err.message, 'error');
@@ -65,6 +68,7 @@ function HostForm() {
           ))}
         </div>
       </fieldset>
+      <LengthPicker value={length} onChange={setLength} />
       <p className="hint">A room is one game night: the board shows today&apos;s games.</p>
       <button className="btn btn-go big" disabled={busy || !nickname.trim() || !sports.length}>
         {busy ? 'Opening…' : 'Open the room'}
@@ -81,6 +85,7 @@ function SoloForm() {
   const [nickname, setNickname] = useState('');
   const [avatar, setAvatar] = useState('tiger');
   const [bots, setBots] = useState(3);
+  const [length, setLength] = useState(120);
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
     e.preventDefault();
@@ -97,6 +102,7 @@ function SoloForm() {
       saveSeat(r.code, seat);
       const day = todayBounds();
       await api.setGameDay(seat, day.from, day.until);
+      if (length) await api.setGameLength(seat, length);
       for (const persona of BOT_ORDER.slice(0, bots)) await api.addBot(seat, persona);
       await api.setAutoCalls(seat, true);
       nav(`/r/${r.code}`);
@@ -124,6 +130,7 @@ function SoloForm() {
           ))}
         </div>
       </fieldset>
+      <LengthPicker value={length} onChange={setLength} />
       <button className="btn btn-go big" disabled={busy || !nickname.trim()}>
         {busy ? 'Dealing in the bots…' : 'Start a solo game'}
       </button>
@@ -164,6 +171,9 @@ export default function Home() {
         <p className="hero-sub">
           The party game for watching sports with friends. Real games, fake money, and a pocketful of items to throw at each other.
         </p>
+        <a className="btn btn-intro" href="/watch/">
+          ▶ Watch the 1-minute intro
+        </a>
         <div className="starting-line" aria-label="The cast">
           {CHARACTERS.map((c, i) => (
             <img key={c.key} src={`/avatars/${c.key}-idle.webp`} alt={`${c.name} the ${c.species}`} width="120" height="120" style={{ '--i': i }} />
@@ -186,7 +196,7 @@ export default function Home() {
                 <b>Bet, call and throw.</b> Back real games, answer 60-second Quick Calls, and fire Blue Shells and bananas at whoever is winning.
               </li>
               <li>
-                <b>Crown the winner.</b> The biggest bankroll when the host closes the book takes the night.
+                <b>Beat the clock.</b> The host sets the game length. Biggest bankroll at the final whistle takes the night.
               </li>
             </ol>
             <p className="fine">Play money only. No deposits, no cash-outs, no prizes.</p>

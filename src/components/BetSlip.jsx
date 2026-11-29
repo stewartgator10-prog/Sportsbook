@@ -4,7 +4,7 @@ import { decToAm, fmtAm, fmtBucks, parlayDecimal, parlayKind, round2, amToDec } 
 const CHIPS = [25, 50, 100, 250];
 
 // The slip: singles or a parlay, stake chips, and a big "Place it" button.
-export default function BetSlip({ legs, bankroll, frozen, onRemove, onClear, onPlace, busy, error, expanded, setExpanded, liveOpen = () => true }) {
+export default function BetSlip({ legs, bankroll, frozen, onRemove, onClear, onPlace, busy, error, expanded, setExpanded, liveOpen = () => true, timeUp = false }) {
   const [stake, setStake] = useState('50');
   const [mode, setMode] = useState('parlay');
   const kind = parlayKind(legs);
@@ -108,10 +108,10 @@ export default function BetSlip({ legs, bankroll, frozen, onRemove, onClear, onP
       <button
         type="button"
         className="btn btn-go big"
-        disabled={busy || frozen || amt < 1 || over || closedLive.length > 0}
+        disabled={busy || frozen || timeUp || amt < 1 || over || closedLive.length > 0}
         onClick={() => onPlace({ mode: effective, stake: amt })}
       >
-        {frozen ? '🧊 You’re frozen' : over ? 'Not enough Bucks' : busy ? 'Placing…' : `Place ${effective === 'singles' ? `${legs.length} bets` : 'it'}`}
+        {timeUp ? '⏰ Time’s up' : frozen ? '🧊 You’re frozen' : over ? 'Not enough Bucks' : busy ? 'Placing…' : `Place ${effective === 'singles' ? `${legs.length} bets` : 'it'}`}
       </button>
     </section>
   );
