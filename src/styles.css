@@ -782,3 +782,28 @@ body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--gr
 @keyframes banner-in { from { opacity: 0; transform: translateY(30px) scale(0.85); } to { opacity: 1; transform: none; } }
 @keyframes banner-out { to { opacity: 0; transform: translateY(-14px) scale(0.96); } }
 @keyframes ov-throw { 0% { transform: translateX(-60px) rotate(-200deg) scale(0.4); } 100% { transform: none; } }
+
+/* ───────── player props & live grading ───────── */
+
+.td-link.on { text-decoration: underline; }
+.player-props { background: var(--grape-2); border: 3px solid var(--ink); border-radius: var(--r-lg); box-shadow: 0 5px 0 var(--ink); padding: 12px; }
+.pp-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.pp-head h3 { margin: 0; font-size: 1.15rem; flex: 1; }
+.pp-search { max-width: 220px; padding: 8px 12px; font-size: 16px; }
+.pp-grid { display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, minmax(70px, 88px)); gap: 6px; align-items: center; max-height: 460px; overflow-y: auto; padding-right: 2px; }
+.pp-row { display: contents; }
+.pp-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-name small { color: var(--muted); font-weight: 500; margin-left: 6px; }
+.col-h.left { text-align: left; }
+.pp-foot { color: var(--muted); font-size: 0.75rem; margin: 10px 0 0; }
+
+.host-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.host-head-row h3 { margin: 0; }
+.live-game { background: var(--grape-3); border-radius: 14px; padding: 10px; margin-top: 12px; }
+.live-score { margin: 0 0 8px; }
+.final-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
+.final-form label { display: grid; gap: 4px; font-size: 0.75rem; color: var(--muted); min-width: 0; }
+.final-form label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.final-form input { font-family: var(--display); font-size: 1.3rem; text-align: center; padding: 8px; }
+.ai-badge { font-size: 0.85rem; background: rgba(127, 227, 255, 0.12); border: 2px dashed var(--freeze); border-radius: 10px; padding: 6px 10px; margin: 4px 0 8px; }
+.ai-badge.conf-low { border-color: var(--loss); }

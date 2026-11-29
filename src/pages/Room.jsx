@@ -99,11 +99,11 @@ export default function Room() {
     const needs = () =>
       Object.values(r.legs).some((l) => {
         const g = games[l.game_id];
-        return l.status === 'pending' && g && !g.completed && new Date(g.commence_time).getTime() < Date.now() - 45 * 60_000;
+        return l.status === 'pending' && g && new Date(g.commence_time).getTime() < Date.now();
       });
     const ping = () => needs() && api.syncScores().catch(() => {});
     ping();
-    const t = setInterval(ping, 3 * 60_000);
+    const t = setInterval(ping, 2 * 60_000);
     return () => clearInterval(t);
   }, [r.legs, games]);
 

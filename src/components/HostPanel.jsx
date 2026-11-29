@@ -244,9 +244,10 @@ function PropsHost({ seat, markets, games, events }) {
                 <p className="host-q">
                   <b>{m.title}</b> {m.status === 'locked' && <span className="muted">(locked)</span>}
                 </p>
+                <AiBadge s={m.ai_suggestion && { ...m.ai_suggestion, outcome: m.options.find((o) => o.key === m.ai_suggestion.outcome)?.label || m.ai_suggestion.outcome }} />
                 <div className="btn-row">
                   {m.options.map((o) => (
-                    <button key={o.key} type="button" className="btn btn-good" disabled={busy} onClick={() => run(() => api.settleProp(seat, m.id, o.key), `Settled: ${o.label}`)}>
+                    <button key={o.key} type="button" className={`btn ${!m.ai_suggestion || m.ai_suggestion.outcome === o.key ? 'btn-good' : 'btn-ghost'}`} disabled={busy} onClick={() => run(() => api.settleProp(seat, m.id, o.key), `Settled: ${o.label}`)}>
                       {o.label} {fmtAm(o.price)} ✓
                     </button>
                   ))}
@@ -268,36 +269,116 @@ function PropsHost({ seat, markets, games, events }) {
   );
 }
 
+function AiBadge({ s }) {
+  if (!s) return null;
+  return (
+    <p className={`ai-badge conf-${s.confidence}`}>
+      🤖 Haiku says <b>{s.outcome}</b>
+      {s.reason ? `: ${s.reason}` : ''}
+      {s.cross_check === false ? ' (sources disagree)' : ''}
+    </p>
+  );
+}
+
+function FinalForm({ seat, game, run, busy }) {
+  const [away, setAway] = useState(game.away_score ?? '');
+  const [home, setHome] = useState(game.home_score ?? '');
+  return (
+    <form
+      className="final-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => api.hostFinal(seat, game.id, Number(away), Number(home)), 'Final entered, picks graded');
+      }}
+    >
+      <label>
+        <span>{game.away_team}</span>
+        <input inputMode="numeric" value={away} onChange={(e) => setAway(e.target.value.replace(/\D/g, ''))} aria-label={`${game.away_team} final score`} />
+      </label>
+      <label>
+        <span>{game.home_team}</span>
+        <input inputMode="numeric" value={home} onChange={(e) => setHome(e.target.value.replace(/\D/g, ''))} aria-label={`${game.home_team} final score`} />
+      </label>
+      <button className="btn btn-go" disabled={busy || away === '' || home === ''}>
+        Final
+      </button>
+    </form>
+  );
+}
+
+// Live games with picks riding in this room: live score, one-tap Final, and any
+// picks Haiku left for the host (with its suggestion pre-marked).
 function GradeHost({ seat, legs, bets, players, games }) {
   const [busy, run] = useAction();
-  const pending = useMemo(
-    () =>
-      Object.values(legs).filter(
-        (l) => l.status === 'pending' && l.market !== 'prop' && bets[l.bet_id]?.status === 'pending' && games[l.game_id] && new Date(games[l.game_id].commence_time).getTime() < Date.now(),
-      ),
-    [legs, bets, games],
-  );
-  if (!pending.length) return null;
+  const toast = useToast();
+  const byGame = useMemo(() => {
+    const m = {};
+    for (const l of Object.values(legs)) {
+      const g = games[l.game_id];
+      if (l.status !== 'pending' || l.market === 'prop' || bets[l.bet_id]?.status !== 'pending' || !g) continue;
+      if (new Date(g.commence_time).getTime() > Date.now()) continue;
+      (m[g.id] ||= { game: g, legs: [] }).legs.push(l);
+    }
+    return Object.values(m).sort((a, b) => new Date(a.game.commence_time) - new Date(b.game.commence_time));
+  }, [legs, bets, games]);
+  if (!byGame.length) return null;
+
+  const checkNow = () =>
+    run(async () => {
+      const r = await api.syncScores();
+      const res = r?.result;
+      toast(res ? `Checked ${res.tracked} game${res.tracked === 1 ? '' : 's'}${res.finals.length ? `, ${res.finals.length} final` : ''}${res.ai.length ? `, Haiku graded ${res.ai.length}` : ''}` : 'Score check sent', 'good');
+    });
+
   return (
     <section className="host-card">
-      <h3>🧮 Grade picks by hand</h3>
-      <p className="muted">Scores settle picks automatically. Use this only if a game's final never comes through.</p>
-      <ul className="settle-list">
-        {pending.map((l) => (
-          <li key={l.id}>
-            <p className="host-q">
-              <b>{players[bets[l.bet_id].player_id]?.nickname}</b>: {l.label} <span className="muted">({l.event_label})</span>
+      <div className="host-head-row">
+        <h3>🏁 Live games</h3>
+        <button type="button" className="btn btn-ghost" disabled={busy} onClick={checkNow}>
+          Check scores now
+        </button>
+      </div>
+      <p className="muted">Scores update every 2 minutes and picks grade on their own. If a final never comes through, enter it and tap Final.</p>
+      {byGame.map(({ game, legs: gl }) => {
+        const mainLines = gl.filter((l) => ['h2h', 'spreads', 'totals'].includes(l.market));
+        const others = gl.filter((l) => !['h2h', 'spreads', 'totals'].includes(l.market));
+        return (
+          <div className="live-game" key={game.id}>
+            <p className="live-score">
+              <b>
+                {game.away_team} {game.away_score ?? '–'}, {game.home_team} {game.home_score ?? '–'}
+              </b>{' '}
+              <span className="muted">{game.completed ? 'Final' : game.live_detail || 'In progress'}</span>
             </p>
-            <div className="btn-row">
-              {['won', 'lost', 'push', 'void'].map((s) => (
-                <button key={s} type="button" className={`btn ${s === 'won' ? 'btn-good' : 'btn-ghost'}`} disabled={busy} onClick={() => run(() => api.gradeLeg(seat, l.id, s), `Graded ${s}`)}>
-                  {s[0].toUpperCase() + s.slice(1)}
-                </button>
-              ))}
-            </div>
-          </li>
-        ))}
-      </ul>
+            {mainLines.length > 0 && !game.completed && <FinalForm seat={seat} game={game} run={run} busy={busy} />}
+            {others.length > 0 && (
+              <ul className="settle-list">
+                {others.map((l) => (
+                  <li key={l.id}>
+                    <p className="host-q">
+                      <b>{players[bets[l.bet_id].player_id]?.nickname}</b>: {l.label}
+                    </p>
+                    <AiBadge s={l.ai_suggestion} />
+                    <div className="btn-row">
+                      {['won', 'lost', 'push', 'void'].map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          className={`btn ${l.ai_suggestion?.outcome === st ? 'btn-good' : 'btn-ghost'}`}
+                          disabled={busy}
+                          onClick={() => run(() => api.gradeLeg(seat, l.id, st), `Graded ${st}`)}
+                        >
+                          {st[0].toUpperCase() + st.slice(1)}
+                        </button>
+                      ))}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
     </section>
   );
 }

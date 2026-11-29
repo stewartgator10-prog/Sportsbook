@@ -2,6 +2,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { SPORT_KEYS, sportByKey } from '../../src/lib/sports.js';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from '../../src/config.js';
+import { env, oddsKey } from './env.mjs';
 
 const ODDS_API = 'https://api.the-odds-api.com/v4';
 const PREFERRED_BOOKS = ['draftkings', 'fanduel', 'betmgm', 'williamhill_us', 'betrivers', 'espnbet'];
@@ -14,7 +15,7 @@ export function json(body, status = 200) {
 }
 
 export function supabaseUrl() {
-  return process.env.SUPABASE_URL || SUPABASE_URL;
+  return env('SUPABASE_URL') || SUPABASE_URL;
 }
 
 // Publishable-key client: same rights as a browser (RPCs check secrets themselves).
@@ -24,7 +25,7 @@ export function publicClient() {
 
 // Service-role client: needed to write the shared odds/scores cache.
 export function adminClient() {
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = env('SUPABASE_SERVICE_ROLE_KEY');
   if (!key) return null;
   return createClient(supabaseUrl(), key, { auth: { persistSession: false } });
 }
@@ -94,8 +95,8 @@ export function mapOddsEvent(ev) {
 }
 
 export async function syncOdds(sb, sports) {
-  const apiKey = process.env.ODDS_API_KEY;
-  const ttl = Number(process.env.ODDS_TTL_MINUTES || 60);
+  const apiKey = oddsKey();
+  const ttl = Number(env('ODDS_TTL_MINUTES') || 60);
   const result = {};
   for (const sport of validSports(sports)) {
     if (!(await claim(sb, sport, 'odds_synced_at', ttl))) {
@@ -128,70 +129,7 @@ export async function syncOdds(sb, sports) {
   return result;
 }
 
-// Pull final (and live) scores for sports that have bets riding on started games, then grade.
-export async function syncScores(sb, { minIntervalMinutes = 10 } = {}) {
-  const apiKey = process.env.ODDS_API_KEY;
-  const startedBefore = new Date(Date.now() - 45 * 60_000).toISOString();
-  const { data: legs, error } = await sb
-    .from('bbc_bet_legs')
-    .select('game_id, bbc_games!inner(id, sport_key, commence_time, completed, is_demo, home_team, away_team)')
-    .eq('status', 'pending')
-    .neq('market', 'prop')
-    .eq('bbc_games.completed', false)
-    .lt('bbc_games.commence_time', startedBefore);
-  if (error) throw error;
-
-  const games = new Map();
-  for (const l of legs) games.set(l.bbc_games.id, l.bbc_games);
-  const demo = [...games.values()].filter((g) => g.is_demo);
-  const realSports = [...new Set([...games.values()].filter((g) => !g.is_demo).map((g) => g.sport_key))];
-  const result = { demo_finished: 0, sports: {} };
-
-  for (const g of demo) {
-    if (await finishDemoGame(sb, g)) result.demo_finished++;
-  }
-
-  for (const sport of realSports) {
-    if (!apiKey) break;
-    if (!(await claim(sb, sport, 'scores_synced_at', minIntervalMinutes))) {
-      result.sports[sport] = 'cached';
-      continue;
-    }
-    try {
-      const res = await fetch(`${ODDS_API}/sports/${sport}/scores?apiKey=${apiKey}&daysFrom=3&dateFormat=iso`);
-      if (!res.ok) throw new Error(`Scores API ${res.status}: ${(await res.text()).slice(0, 200)}`);
-      const events = await res.json();
-      let updated = 0;
-      for (const ev of events) {
-        if (!ev.scores?.length) continue;
-        const score = (team) => {
-          const s = ev.scores.find((x) => x.name === team);
-          return s ? parseInt(s.score, 10) : null;
-        };
-        const home = score(ev.home_team);
-        const away = score(ev.away_team);
-        if (home === null || away === null || Number.isNaN(home) || Number.isNaN(away)) continue;
-        const { error: upErr, count } = await sb
-          .from('bbc_games')
-          .update({ home_score: home, away_score: away, completed: !!ev.completed, scores_updated_at: new Date().toISOString() }, { count: 'exact' })
-          .eq('id', ev.id)
-          .eq('completed', false);
-        if (upErr) throw upErr;
-        updated += count || 0;
-      }
-      result.sports[sport] = { updated };
-    } catch (err) {
-      console.error('scores sync failed', sport, err);
-      await sb.from('bbc_sport_sync').update({ last_error: String(err.message || err) }).eq('sport_key', sport);
-      result.sports[sport] = { error: String(err.message || err) };
-    }
-  }
-
-  const { data: graded, error: gradeErr } = await sb.rpc('bbc_grade_completed_games');
-  if (gradeErr) throw gradeErr;
-  result.graded_legs = graded;
-  return result;
-}
+export { runGrading } from './grading.mjs';
 
 // ───────────── demo mode (no ODDS_API_KEY yet) ─────────────
 
@@ -281,24 +219,4 @@ async function seedDemoGames(sb, sport) {
   const { error } = await sb.from('bbc_games').upsert(rows, { onConflict: 'id' });
   if (error) throw error;
   return { demo_games: rows.length };
-}
-
-// Demo games "finish" 45 minutes after kickoff with a random final.
-async function finishDemoGame(sb, g) {
-  const shape = DEMO_SHAPE[g.sport_key];
-  let home = shape.score();
-  let away = shape.score();
-  if (shape.fight) {
-    home = Math.random() < 0.55 ? 1 : 0;
-    away = 1 - home;
-  } else if (!shape.draw) {
-    while (home === away) away = shape.score();
-  }
-  const { error } = await sb
-    .from('bbc_games')
-    .update({ home_score: home, away_score: away, completed: true, scores_updated_at: new Date().toISOString() })
-    .eq('id', g.id)
-    .eq('completed', false);
-  if (error) throw error;
-  return true;
 }

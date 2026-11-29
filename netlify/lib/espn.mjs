@@ -1,0 +1,115 @@
+// ESPN's public scoreboard/summary feeds: free and near-real-time. They're
+// undocumented, so every parse here is defensive and the pipeline has fallbacks.
+const BASE = 'https://site.api.espn.com/apis/site/v2/sports';
+
+export const ESPN_PATHS = {
+  americanfootball_nfl: { path: 'football/nfl' },
+  americanfootball_ncaaf: { path: 'football/college-football', query: '&groups=80' },
+  basketball_nba: { path: 'basketball/nba' },
+  basketball_ncaab: { path: 'basketball/mens-college-basketball', query: '&groups=50' },
+  icehockey_nhl: { path: 'hockey/nhl' },
+  baseball_mlb: { path: 'baseball/mlb' },
+  soccer_epl: { path: 'soccer/eng.1' },
+  soccer_usa_mls: { path: 'soccer/usa.1' },
+};
+
+export const norm = (s) =>
+  String(s || '')
+    .toLowerCase()
+    .replace(/&/g, 'and')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]/g, '');
+
+// ESPN's `dates=` uses the US Eastern calendar day.
+export const etDate = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).replace(/-/g, '');
+
+function teamsMatch(a, b) {
+  const x = norm(a);
+  const y = norm(b);
+  return x === y || (x.length > 4 && y.length > 4 && (x.includes(y) || y.includes(x)));
+}
+
+export function parseScoreboard(json) {
+  return (json?.events || []).map((e) => {
+    const c = e.competitions?.[0] || {};
+    const side = (ha) => c.competitors?.find((x) => x.homeAway === ha) || {};
+    const st = e.status?.type || c.status?.type || {};
+    const num = (v) => (v === undefined || v === null || v === '' ? null : Number(v));
+    return {
+      id: e.id,
+      date: e.date,
+      home: side('home').team?.displayName,
+      away: side('away').team?.displayName,
+      homeScore: num(side('home').score),
+      awayScore: num(side('away').score),
+      state: st.state, // pre | in | post
+      completed: !!st.completed,
+      detail: st.shortDetail || st.detail || '',
+    };
+  });
+}
+
+export function matchEvent(events, game) {
+  const t = new Date(game.commence_time).getTime();
+  return (
+    events.find(
+      (e) =>
+        teamsMatch(e.home, game.home_team) &&
+        teamsMatch(e.away, game.away_team) &&
+        Math.abs(new Date(e.date).getTime() - t) < 12 * 3600_000,
+    ) || null
+  );
+}
+
+export async function fetchScoreboard(sportKey, yyyymmdd) {
+  const cfg = ESPN_PATHS[sportKey];
+  if (!cfg) return null;
+  const res = await fetch(`${BASE}/${cfg.path}/scoreboard?dates=${yyyymmdd}&limit=300${cfg.query || ''}`);
+  if (!res.ok) throw new Error(`ESPN scoreboard ${res.status}`);
+  return parseScoreboard(await res.json());
+}
+
+// Evidence for grading props: scoring plays in order, who appeared, period scores.
+export function parseSummary(json) {
+  const plays = (json?.scoringPlays || []).map((p) => ({
+    period: p.period?.number,
+    clock: p.clock?.displayValue,
+    team: p.team?.displayName || p.team?.abbreviation,
+    type: p.scoringType?.name || p.type?.text,
+    text: p.text,
+  }));
+  const appeared = {};
+  for (const t of json?.boxscore?.players || []) {
+    const names = new Set();
+    for (const st of t.statistics || []) for (const a of st.athletes || []) if (a.athlete?.displayName) names.add(a.athlete.displayName);
+    appeared[t.team?.displayName || t.team?.abbreviation || 'team'] = [...names];
+  }
+  const comp = json?.header?.competitions?.[0];
+  const linescores = (comp?.competitors || []).map((c) => ({
+    team: c.team?.displayName,
+    homeAway: c.homeAway,
+    score: c.score,
+    periods: (c.linescores || []).map((l) => l.displayValue ?? l.value),
+  }));
+  return { plays, appeared, linescores };
+}
+
+export async function fetchSummary(sportKey, eventId) {
+  const cfg = ESPN_PATHS[sportKey];
+  if (!cfg || !eventId) return null;
+  const res = await fetch(`${BASE}/${cfg.path}/summary?event=${eventId}`);
+  if (!res.ok) throw new Error(`ESPN summary ${res.status}`);
+  return parseSummary(await res.json());
+}
+
+// "Sam LaPorta 11 Yd pass from Jared Goff (Jake Bates Kick)" → "Sam LaPorta"
+export function scorerFromText(text) {
+  const m = String(text || '').match(/^(.+?)\s+\d+\s+(yd|yard)/i);
+  return m ? m[1].trim() : null;
+}
+
+export function firstTouchdownScorer(plays) {
+  const td = plays.find((p) => /touchdown/i.test(p.type || ''));
+  return td ? { name: scorerFromText(td.text), play: td } : null;
+}

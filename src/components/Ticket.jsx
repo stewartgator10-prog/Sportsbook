@@ -54,7 +54,7 @@ export default function Ticket({ bet, legs, owner, players, reactions = [], meId
                     <b className="leg-score">
                       {' '}
                       {g.away_score}–{g.home_score}
-                      {g.completed ? ' F' : ' live'}
+                      {g.completed ? ' F' : g.live_detail ? ` ${g.live_detail}` : ' live'}
                     </b>
                   )}
                 </span>

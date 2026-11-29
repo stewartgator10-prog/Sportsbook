@@ -75,6 +75,14 @@ export const api = {
   gradeLeg: (seat, legId, status) =>
     rpc('bbc_host_grade_leg', { p_player: seat.playerId, p_secret: seat.secret, p_leg: legId, p_status: status }),
   closeRoom: (seat) => rpc('bbc_close_room', { p_player: seat.playerId, p_secret: seat.secret }),
+  hostFinal: (seat, gameId, away, home) =>
+    rpc('bbc_host_final_score', { p_player: seat.playerId, p_secret: seat.secret, p_game: gameId, p_away: away, p_home: home }),
+  loadProps: (gameId) =>
+    fetch('/api/props', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ gameId }),
+    }).then((r) => r.json()),
 
   useItem: (seat, itemId, { targetPlayer = null, targetBet = null } = {}) =>
     rpc('bbc_use_item', {

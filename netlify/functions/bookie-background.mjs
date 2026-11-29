@@ -7,6 +7,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { adminClient, publicClient } from '../lib/server.mjs';
+import { anthropicKey } from '../lib/env.mjs';
 
 const PropsSchema = z.object({
   props: z.array(
@@ -97,7 +98,7 @@ async function reportError(roomId, message) {
 }
 
 async function askClaude(system, prompt, schema) {
-  const client = new Anthropic();
+  const client = new Anthropic({ apiKey: anthropicKey() });
   const response = await client.beta.messages.parse({
     model: 'claude-opus-5-5',
     max_tokens: 16000,
@@ -129,7 +130,7 @@ export default async (req) => {
   const { data: player } = await sb.from('bbc_players').select('room_id').eq('id', playerId).single();
   const roomId = player?.room_id;
 
-  if (!process.env.ANTHROPIC_API_KEY) {
+  if (!anthropicKey()) {
     await reportError(roomId, 'The Bookie is off duty: add ANTHROPIC_API_KEY in Netlify to turn on AI props and Quick Calls.');
     return;
   }

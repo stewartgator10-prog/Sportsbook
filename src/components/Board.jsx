@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { fmtAm, fmtKickoff, fmtPoint } from '../lib/format.js';
 import { sportByKey } from '../lib/sports.js';
+import PlayerProps from './PlayerProps.jsx';
 
 export function gameLeg(game, market, outcome) {
   const label =
@@ -43,7 +44,7 @@ function OddsButton({ game, market, outcome, selected, onPick, locked }) {
   );
 }
 
-function GameCard({ game, selected, onPick, propCount, onShowProps }) {
+function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayers, playersOpen }) {
   const now = Date.now();
   const started = new Date(game.commence_time).getTime() <= now;
   const o = game.odds || {};
@@ -55,12 +56,17 @@ function GameCard({ game, selected, onPick, propCount, onShowProps }) {
     <article className={`game ${started ? 'started' : ''}`}>
       <header className="game-head">
         <span className="game-time">
-          {started ? (game.completed ? 'Final' : 'Live: betting closed') : fmtKickoff(game.commence_time)}
+          {started ? (game.completed ? 'Final' : `Live${game.live_detail ? `: ${game.live_detail}` : ''}, betting closed`) : fmtKickoff(game.commence_time)}
         </span>
         {game.is_demo && <span className="demo-tag">Demo line</span>}
         {propCount > 0 && (
           <button type="button" className="link" onClick={onShowProps}>
             {propCount} prop{propCount === 1 ? '' : 's'}
+          </button>
+        )}
+        {game.sport_key === 'americanfootball_nfl' && !game.is_demo && !started && (
+          <button type="button" className={`link td-link ${playersOpen ? 'on' : ''}`} onClick={onShowPlayers} aria-expanded={playersOpen}>
+            🏈 TD scorers
           </button>
         )}
       </header>
@@ -150,6 +156,7 @@ export function PropCard({ market, game, selected, onPick, now }) {
 export default function Board({ sports, games, markets, selected, onPick, demo, syncing, now }) {
   const [sport, setSport] = useState('all');
   const [showProps, setShowProps] = useState(null);
+  const [showPlayers, setShowPlayers] = useState(null);
   const list = useMemo(() => {
     const all = Object.values(games).filter(
       (g) => sports.includes(g.sport_key) && !g.completed && new Date(g.commence_time).getTime() > now - 5 * 3600_000,
@@ -209,7 +216,10 @@ export default function Board({ sports, games, markets, selected, onPick, demo, 
             onPick={onPick}
             propCount={(propsByGame[g.id] || []).filter((m) => m.status === 'open').length}
             onShowProps={() => setShowProps(showProps === g.id ? null : g.id)}
+            onShowPlayers={() => setShowPlayers(showPlayers === g.id ? null : g.id)}
+            playersOpen={showPlayers === g.id}
           />
+          {showPlayers === g.id && <PlayerProps game={g} selected={selected} onPick={onPick} />}
           {showProps === g.id &&
             (propsByGame[g.id] || []).map((m) => <PropCard key={m.id} market={m} game={g} selected={selected} onPick={onPick} now={now} />)}
         </div>
