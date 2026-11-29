@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { fmtAm, fmtKickoff, fmtPoint } from '../lib/format.js';
 import { sportByKey } from '../lib/sports.js';
 import PlayerProps from './PlayerProps.jsx';
+import { splitTeam } from '../lib/teams.js';
 
 export function gameLeg(game, market, outcome) {
   const label =
@@ -77,8 +78,11 @@ function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayer
         <span className="col-h">Total</span>
         {rows.map((team, i) => (
           <div className="game-row" key={team}>
-            <span className="team">
-              <span className="team-name">{team}</span>
+            <span className="team" title={team}>
+              <span className="team-name">
+                <b>{splitTeam(team, game.sport_key).main}</b>
+                {splitTeam(team, game.sport_key).sub && <small>{splitTeam(team, game.sport_key).sub}</small>}
+              </span>
               {live && <b className="team-score">{i === 0 ? game.away_score : game.home_score}</b>}
             </span>
             <OddsButton game={game} market="spreads" outcome={find('spreads', team)} selected={selected} onPick={onPick} locked={started} />

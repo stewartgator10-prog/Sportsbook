@@ -26,3 +26,12 @@ test('spread formatting', () => {
   assert.equal(fmtPoint(3.5), '+3.5');
   assert.equal(fmtPoint(0), 'PK');
 });
+
+test('team names split for phones', async () => {
+  const { splitTeam } = await import('../src/lib/teams.js');
+  assert.deepEqual(splitTeam('Minnesota Vikings', 'americanfootball_nfl'), { main: 'Vikings', sub: 'Minnesota' });
+  assert.deepEqual(splitTeam('Boston Red Sox', 'baseball_mlb'), { main: 'Red Sox', sub: 'Boston' });
+  assert.deepEqual(splitTeam('Ohio State Buckeyes', 'americanfootball_ncaaf'), { main: 'Ohio State', sub: 'Buckeyes' });
+  assert.deepEqual(splitTeam('Alabama Crimson Tide', 'americanfootball_ncaaf'), { main: 'Alabama', sub: 'Crimson Tide' });
+  assert.deepEqual(splitTeam('Manchester City', 'soccer_epl'), { main: 'Manchester City', sub: '' });
+});

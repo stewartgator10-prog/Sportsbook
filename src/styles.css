@@ -807,3 +807,106 @@ body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--gr
 .final-form input { font-family: var(--display); font-size: 1.3rem; text-align: center; padding: 8px; }
 .ai-badge { font-size: 0.85rem; background: rgba(127, 227, 255, 0.12); border: 2px dashed var(--freeze); border-radius: 10px; padding: 6px 10px; margin: 4px 0 8px; }
 .ai-badge.conf-low { border-color: var(--loss); }
+
+/* ───────── mobile pass ───────── */
+
+/* The page always clears the dock + tab bar, whatever the dock holds. */
+.room { padding-bottom: calc(var(--tabs-h) + var(--dock-h, 80px) + 28px + env(safe-area-inset-bottom)); }
+
+/* Solid floor under the dock so the feed never shows through between slots. */
+.dock::before {
+  content: ''; position: absolute; z-index: -1; pointer-events: none;
+  left: 50%; width: 100vw; translate: -50% 0; top: -18px; bottom: 0;
+  background: linear-gradient(to top, var(--grape) 72%, rgba(32, 18, 58, 0));
+}
+.dock { align-items: center; }
+
+/* Room code chip: tap to share the invite. */
+.room-code {
+  font-family: var(--display); font-size: 1rem; letter-spacing: 0.08em; color: var(--gold);
+  background: var(--grape-3); border: 2px solid var(--ink); border-radius: 10px; padding: 4px 10px;
+  min-height: 36px; cursor: pointer; flex: none; margin-left: 0;
+}
+.room-name { font-weight: 600; }
+
+/* Quick Call, compact bar (after answering or when minimized). */
+.qc-bar {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 50px; padding: 6px 8px 6px 12px;
+  background: var(--gold); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-md);
+  box-shadow: 0 4px 0 var(--ink); cursor: pointer; text-align: left; animation: rise 0.25s ease-out;
+}
+.qc-bar-icon { font-size: 1.1rem; }
+.qc-bar-q { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qc-bar-me { font-size: 0.8rem; font-weight: 700; white-space: nowrap; }
+.quick-call header { gap: 8px; }
+.qc-tag { flex: 1; }
+.qc-min {
+  width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--ink); background: rgba(255, 255, 255, 0.55);
+  font-size: 1rem; cursor: pointer; color: var(--ink); flex: none;
+}
+
+/* Odds board: two-line team names. */
+.team-name { display: grid; line-height: 1.1; min-width: 0; white-space: normal; }
+.team-name b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-name small { color: var(--muted); font-size: 0.72rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Character picker badge. */
+.char-taken {
+  position: absolute; top: 4px; right: 4px; font-size: 0.6rem; font-weight: 700; color: var(--ink);
+  background: var(--gold); border-radius: 999px; padding: 1px 6px;
+}
+
+/* Bigger touch targets. */
+.react { height: 44px; min-width: 44px; }
+.icon-btn { width: 40px; height: 40px; }
+.chip { white-space: nowrap; }
+
+/* TD scorers: names may take two lines instead of being cut off. */
+.pp-name { white-space: normal; overflow: visible; line-height: 1.15; overflow-wrap: anywhere; }
+
+@media (max-width: 520px) {
+  .room-name { display: none; }
+  .room-bar { gap: 8px; padding: 8px 12px; }
+  .room-bar .wordmark.small { flex: 1; font-size: 1.2rem; white-space: nowrap; }
+  .me-bank b { font-size: 1.25rem; }
+  .room-body { padding: 12px; }
+
+  .game { padding: 10px 10px 12px; }
+  .game-grid { grid-template-columns: minmax(0, 1fr) repeat(3, minmax(54px, 68px)); gap: 5px; }
+  .odds-btn { min-height: 50px; border-radius: 10px; }
+  .odds-price { font-size: 1rem; }
+  .odds-top { font-size: 0.68rem; }
+  .pp-grid { grid-template-columns: minmax(0, 1fr) repeat(2, minmax(60px, 72px)); }
+
+  .quick-call { padding: 10px 12px 8px; }
+  .qc-q { font-size: 1.15rem; margin: 4px 0 8px; }
+  .qc-opt { min-height: 46px; font-size: 1.05rem; }
+  .qc-foot { font-size: 0.75rem; margin-top: 6px; }
+
+  .slot { width: 50px; height: 50px; font-size: 1.6rem; border-radius: 14px; }
+  .slot.empty { width: 40px; height: 40px; }
+  .roulette i { height: 44px; }
+  .slip-bar { min-height: 52px; }
+
+  .stake input { font-size: 1.25rem; }
+  .slip-sum dd { font-size: 1.3rem; }
+  .ticket { padding: 14px 12px 10px; }
+  .stamp { font-size: 1.5rem; }
+
+  .host-card { padding: 14px 12px; }
+  .final-form { grid-template-columns: 1fr 1fr; }
+  .final-form .btn { grid-column: 1 / -1; }
+  .char-grid { gap: 6px; }
+  .char-name { font-size: 0.92rem; }
+}
+
+/* Quick Call bar gets its own row so the question stays readable. */
+.dock > .qc-bar { grid-column: 1 / -1; }
+/* While the slip is open it owns the dock: hide the call bar, cap the height. */
+.dock:has(> .slip) > .qc-bar { display: none; }
+.slip { max-height: calc(100dvh - var(--tabs-h) - 170px - env(safe-area-inset-bottom)); }
+/* Stake chips share the row evenly instead of running off the edge. */
+.slip .chip-row { overflow: visible; }
+.slip .chip { flex: 1 1 0; padding: 6px 0; min-width: 0; text-align: center; }
+/* The main action stays visible while the slip scrolls. */
+.slip > .btn-go.big { position: sticky; bottom: -14px; margin-bottom: -2px; box-shadow: 0 5px 0 var(--ink), 0 -10px 16px var(--grape-2); }

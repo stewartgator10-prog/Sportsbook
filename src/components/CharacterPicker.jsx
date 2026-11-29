@@ -12,10 +12,12 @@ export default function CharacterPicker({ value, onChange, taken = [] }) {
               <input type="radio" name="character" value={c.key} checked={value === c.key} onChange={() => onChange(c.key)} />
               <img src={`/avatars/${c.key}-${value === c.key ? 'cheer' : 'idle'}.webp`} alt="" width="88" height="88" />
               <span className="char-name">{c.name}</span>
-              <span className="char-species">
-                {c.species}
-                {isTaken ? ' (in the room)' : ''}
-              </span>
+              <span className="char-species">{c.species}</span>
+              {isTaken && (
+                <span className="char-taken" title="Someone in the room is playing this character">
+                  In room
+                </span>
+              )}
             </label>
           );
         })}

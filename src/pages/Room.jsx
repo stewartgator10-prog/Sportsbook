@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useRoom } from '../hooks/useRoom.js';
 import { useGames } from '../hooks/useGames.js';
@@ -165,6 +165,29 @@ export default function Room() {
   const [tab, setTab] = useState('track');
   const mainTab = wide && tab === 'track' ? 'board' : tab;
 
+  // Keep page content clear of the bottom dock (Quick Call, slip, items), whatever its height.
+  const [dockH, setDockH] = useState(0);
+  const dockObserver = useRef(null);
+  const dockRef = useCallback((el) => {
+    dockObserver.current?.disconnect();
+    if (!el) return;
+    dockObserver.current = new ResizeObserver(() => setDockH(el.offsetHeight));
+    dockObserver.current.observe(el);
+  }, []);
+
+  const shareInvite = async () => {
+    const link = `${window.location.origin}/r/${r.room.code}`;
+    try {
+      if (navigator.share) await navigator.share({ title: 'Bad Beat Club', text: `Join my room ${r.room.code}`, url: link });
+      else {
+        await navigator.clipboard.writeText(link);
+        toast('Invite link copied', 'good');
+      }
+    } catch {
+      /* share sheet dismissed */
+    }
+  };
+
   // ── States before the room is playable ──
   if (r.status === 'loading') return <main className="center-page"><div className="loader" aria-label="Loading room" /></main>;
   if (r.status === 'notfound')
@@ -213,14 +236,15 @@ export default function Room() {
   );
 
   return (
-    <div className={`room ${wide ? 'wide' : ''} ${frozen ? 'is-frozen' : ''}`}>
+    <div className={`room ${wide ? 'wide' : ''} ${frozen ? 'is-frozen' : ''}`} style={{ '--dock-h': `${dockH}px` }}>
       <header className="room-bar">
         <Link to="/" className="wordmark small" aria-label="Bad Beat Club home">
           Bad Beat Club
         </Link>
-        <span className="room-name">
-          {r.room.name} <span className="room-code">{r.room.code}</span>
-        </span>
+        <span className="room-name">{r.room.name}</span>
+        <button type="button" className="room-code" onClick={shareInvite} aria-label={`Room code ${r.room.code}. Share invite`}>
+          {r.room.code}
+        </button>
         {me && (
           <span className="me">
             <Avatar avatar={me.avatar} size={40} frozen={frozen} shielded={me.shielded} onFire={me.streak >= 3} react={moods[me.id]} />
@@ -296,7 +320,7 @@ export default function Room() {
       </div>
 
       {me && !closed && (
-        <div className="dock">
+        <div className="dock" ref={dockRef}>
           <QuickCall seat={seat} me={me} calls={r.calls} answers={r.answers} now={now} frozen={frozen} />
           <BetSlip
             legs={slip}

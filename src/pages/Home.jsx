@@ -52,7 +52,7 @@ function HostForm() {
       </fieldset>
       <fieldset className="field">
         <legend>Starting Bucks</legend>
-        <div className="chip-row">
+        <div className="chip-row wrap">
           {[500, 1000, 5000, 10000].map((b) => (
             <button type="button" key={b} className={`chip ${bank === b ? 'on' : ''}`} aria-pressed={bank === b} onClick={() => setBank(b)}>
               {b.toLocaleString()}
