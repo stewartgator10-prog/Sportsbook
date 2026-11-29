@@ -155,7 +155,7 @@ export default async (req) => {
       const calls = cleanCalls(out?.calls).slice(0, 3);
       if (!calls.length) throw new Error('The Bookie came back empty-handed. Try again.');
       const { error } = await sb.rpc('bbc_post_calls', {
-        p_player: playerId, p_secret: secret, p_calls: calls, p_seconds: 60, p_draft: true, p_source: 'ai',
+        p_player: playerId, p_secret: secret, p_calls: calls, p_seconds: 60, p_draft: true, p_source: 'ai', p_game_id: gameId,
       });
       if (error) throw new Error(error.message);
       return;

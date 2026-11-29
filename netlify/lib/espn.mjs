@@ -95,6 +95,14 @@ export function parseSummary(json) {
   return { plays, appeared, linescores };
 }
 
+export async function fetchSummaryJson(sportKey, eventId) {
+  const cfg = ESPN_PATHS[sportKey];
+  if (!cfg || !eventId) return null;
+  const res = await fetch(`${BASE}/${cfg.path}/summary?event=${eventId}`);
+  if (!res.ok) throw new Error(`ESPN summary ${res.status}`);
+  return res.json();
+}
+
 export async function fetchSummary(sportKey, eventId) {
   const cfg = ESPN_PATHS[sportKey];
   if (!cfg || !eventId) return null;

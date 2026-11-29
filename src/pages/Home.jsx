@@ -90,6 +90,7 @@ function SoloForm() {
       const seat = { playerId: r.player_id, secret: r.secret };
       saveSeat(r.code, seat);
       for (const persona of BOT_ORDER.slice(0, bots)) await api.addBot(seat, persona);
+      await api.setAutoCalls(seat, true);
       nav(`/r/${r.code}`);
     } catch (err) {
       toast(err.message, 'error');

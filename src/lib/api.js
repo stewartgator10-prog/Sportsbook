@@ -97,11 +97,18 @@ export const api = {
       p_player: seat.playerId, p_secret: seat.secret, p_item: itemId,
       p_target_player: targetPlayer, p_target_bet: targetBet,
     }),
-  postCall: (seat, question, options, seconds) =>
+  postCall: (seat, question, options, seconds, gameId = null) =>
     rpc('bbc_post_calls', {
       p_player: seat.playerId, p_secret: seat.secret,
-      p_calls: [{ question, options }], p_seconds: seconds, p_draft: false, p_source: 'host',
+      p_calls: [{ question, options }], p_seconds: seconds, p_draft: false, p_source: 'host', p_game_id: gameId,
     }),
+  setAutoCalls: (seat, on) => rpc('bbc_set_auto_calls', { p_player: seat.playerId, p_secret: seat.secret, p_on: on }),
+  autoCalls: (seat) =>
+    fetch('/api/calls', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ playerId: seat.playerId, secret: seat.secret }),
+    }).then((r) => (r.ok ? r.json() : null)),
   launchCall: (seat, callId, seconds) =>
     rpc('bbc_launch_call', { p_player: seat.playerId, p_secret: seat.secret, p_call: callId, p_seconds: seconds }),
   discardCall: (seat, callId) =>

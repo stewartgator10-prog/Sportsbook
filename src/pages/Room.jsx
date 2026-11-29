@@ -15,7 +15,7 @@ import BetSlip from '../components/BetSlip.jsx';
 import Ticket from '../components/Ticket.jsx';
 import Feed from '../components/Feed.jsx';
 import ItemTray from '../components/ItemTray.jsx';
-import QuickCall from '../components/QuickCall.jsx';
+import QuickCall, { KIND } from '../components/QuickCall.jsx';
 import HostPanel from '../components/HostPanel.jsx';
 import HitFlash from '../components/HitFlash.jsx';
 import Podium from '../components/Podium.jsx';
@@ -189,12 +189,26 @@ export default function Room() {
       clearInterval(t);
     };
   }, [isHost, hasBots, roomOpen, seat]);
-  const openCallId = Object.values(r.calls).find((c) => c.status === 'open')?.id;
+  const newestOpen = Object.values(r.calls)
+    .filter((c) => c.status === 'open' && c.closes_at && new Date(c.closes_at).getTime() > Date.now())
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0];
+  const openCallId = newestOpen?.id;
   useEffect(() => {
     if (!isHost || !hasBots || !openCallId || !seat) return undefined;
-    const t = setTimeout(() => api.botsTurn(seat, 'call').catch(() => {}), 5000);
+    const t = setTimeout(() => api.botsTurn(seat, 'call').catch(() => {}), 800);
     return () => clearTimeout(t);
   }, [openCallId, isHost, hasBots, seat]);
+
+  // Auto Calls: the host's phone asks the server to write and settle calls from ESPN.
+  const autoOn = !!r.room?.auto_calls;
+  const autoPending = Object.values(r.calls).some((c) => c.source === 'auto' && c.status === 'open');
+  useEffect(() => {
+    if (!isHost || !seat || !roomOpen || (!autoOn && !autoPending)) return undefined;
+    const ping = () => api.autoCalls(seat).catch(() => {});
+    ping();
+    const t = setInterval(ping, 15_000);
+    return () => clearInterval(t);
+  }, [isHost, seat, roomOpen, autoOn, autoPending]);
 
   const shareInvite = async () => {
     const link = `${window.location.origin}/r/${r.room.code}`;
@@ -242,6 +256,35 @@ export default function Room() {
         meId={me?.id}
         pending={pendingByPlayer}
       />
+      {(() => {
+        const riding = me
+          ? Object.values(r.calls).filter(
+              (c) => c.status === 'open' && c.closes_at && new Date(c.closes_at).getTime() <= now && r.answers[`${c.id}:${me.id}`],
+            )
+          : [];
+        if (!riding.length) return null;
+        return (
+          <>
+            <h2 className="section-title">Calls riding</h2>
+            <ul className="calls-riding">
+              {riding.map((c) => {
+                const k = KIND[c.kind] || KIND.custom;
+                const mine = c.options.find((o) => o.key === r.answers[`${c.id}:${me.id}`].option)?.label;
+                return (
+                  <li key={c.id}>
+                    <span>
+                      {k.icon} {c.question}
+                    </span>
+                    <small>
+                      You: {mine}. {k.waiting}
+                    </small>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        );
+      })()}
       <h2 className="section-title">Live feed</h2>
       <Feed
         events={r.events}
@@ -342,7 +385,7 @@ export default function Room() {
 
       {me && !closed && (
         <div className="dock" ref={dockRef}>
-          <QuickCall seat={seat} me={me} calls={r.calls} answers={r.answers} now={now} frozen={frozen} />
+          <QuickCall seat={seat} me={me} calls={r.calls} answers={r.answers} now={now} frozen={frozen} games={games} />
           <BetSlip
             legs={slip}
             bankroll={me.bankroll}

@@ -925,3 +925,19 @@ body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--gr
 .solo { border-color: var(--ink); }
 .host-card select { max-width: 100%; }
 .bot-blurb { margin: 6px 0 0; font-size: 0.85rem; }
+
+/* ───────── Quick Calls 2.0 ───────── */
+.qc-tag { display: grid; line-height: 1.1; }
+.qc-game { font-family: var(--body); font-size: 0.72rem; font-weight: 700; opacity: 0.75; }
+.qc-bar-q { display: grid; line-height: 1.15; }
+.qc-bar-q small { font-size: 0.68rem; font-weight: 700; opacity: 0.7; }
+.auto-toggle {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 12px;
+  background: var(--grape-3); border: 2px dashed rgba(255, 246, 232, 0.25); border-radius: 14px;
+}
+.auto-toggle.on { border: 2px solid var(--gold); background: rgba(255, 194, 26, 0.1); }
+.auto-toggle > span { flex: 1; display: grid; gap: 2px; }
+.auto-toggle small { color: var(--muted); font-size: 0.8rem; }
+.calls-riding { list-style: none; padding: 0; margin: 0 0 6px; display: grid; gap: 6px; }
+.calls-riding li { display: grid; gap: 2px; background: var(--grape-2); border: 2px solid var(--ink); border-radius: 12px; padding: 8px 10px; font-size: 0.88rem; }
+.calls-riding small { color: var(--muted); }

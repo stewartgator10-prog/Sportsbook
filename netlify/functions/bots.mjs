@@ -124,21 +124,30 @@ export default async (req) => {
   const { data: room } = await sb.from('bbc_rooms').select('*').eq('id', me.room_id).single();
   if (room.status !== 'open') return json({ ok: true, skipped: 'closed' });
 
-  // Claim this room's turn: once a minute, or after 8 seconds when a Quick Call needs answers.
-  const gap = body.reason === 'call' ? 8 : 50;
-  const { data: claimed } = await sb
-    .from('bbc_rooms')
-    .update({ bots_ticked_at: new Date().toISOString() })
-    .eq('id', room.id)
-    .or(`bots_ticked_at.is.null,bots_ticked_at.lt.${new Date(Date.now() - gap * 1000).toISOString()}`)
-    .select('id');
-  if (!claimed?.length) return json({ ok: true, skipped: 'throttled' });
+  // Full Haiku turns: at most once a minute per room. Quick Call answers skip the throttle
+  // (they're cheap, answer only unanswered calls, and a snap call can't wait).
+  if (body.reason !== 'call') {
+    const { data: claimed } = await sb
+      .from('bbc_rooms')
+      .update({ bots_ticked_at: new Date().toISOString() })
+      .eq('id', room.id)
+      .or(`bots_ticked_at.is.null,bots_ticked_at.lt.${new Date(Date.now() - 50_000).toISOString()}`)
+      .select('id');
+    if (!claimed?.length) return json({ ok: true, skipped: 'throttled' });
+  }
 
   const state = await loadState(sb, room);
   if (!state.bots.length) return json({ ok: true, skipped: 'no bots' });
   const { data: secretRows } = await sb.from('bbc_player_secrets').select('player_id, secret').in('player_id', state.bots.map((b) => b.id));
   const secrets = Object.fromEntries((secretRows || []).map((r) => [r.player_id, r.secret]));
   const menu = buildMenu(state);
+
+  // Quick answers first: a 20-second snap call can't wait for a full Haiku turn.
+  if (body.reason === 'call') {
+    const urgent = fallbackActions(state);
+    const done = await execute(sb, pub, state, menu, urgent, secrets);
+    return json({ ok: true, source: 'quick', done });
+  }
 
   let actions = [];
   let source = 'haiku';

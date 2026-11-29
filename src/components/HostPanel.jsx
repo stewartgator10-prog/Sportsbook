@@ -30,7 +30,7 @@ function useBookieWait(events, kinds) {
   return { waiting, start: () => setSince(Date.now()), lastError: done?.kind === 'bookie_error' ? done.message : null };
 }
 
-function QuickCallsHost({ seat, calls, answers, games, events }) {
+function QuickCallsHost({ seat, room, calls, answers, games, events }) {
   const [busy, run] = useAction();
   const [q, setQ] = useState('');
   const [opts, setOpts] = useState(['', '']);
@@ -43,7 +43,15 @@ function QuickCallsHost({ seat, calls, answers, games, events }) {
   const open = list.filter((c) => c.status === 'open');
   const drafts = list.filter((c) => c.status === 'draft');
   const counts = (id) => Object.values(answers).filter((a) => a.call_id === id).length;
-  const live = Object.values(games).filter((g) => new Date(g.commence_time).getTime() < Date.now() + 3 * 3600_000 && !g.completed);
+  const live = Object.values(games)
+    .filter((g) => new Date(g.commence_time).getTime() < Date.now() + 3 * 3600_000 && !g.completed)
+    .sort((a, b) => new Date(a.commence_time) - new Date(b.commence_time));
+  const [callGame, setCallGame] = useState('');
+  const gameFor = callGame || live.find((g) => new Date(g.commence_time).getTime() <= Date.now())?.id || '';
+  const gameName = (id) => {
+    const g = games[id];
+    return g ? `${g.away_team.split(' ').pop()} @ ${g.home_team.split(' ').pop()}` : '';
+  };
 
   const presets = [
     ['Next play?', ['Run', 'Pass']],
@@ -54,7 +62,7 @@ function QuickCallsHost({ seat, calls, answers, games, events }) {
 
   const post = () =>
     run(async () => {
-      await api.postCall(seat, q.trim(), opts.map((o) => o.trim()).filter(Boolean), secs);
+      await api.postCall(seat, q.trim(), opts.map((o) => o.trim()).filter(Boolean), secs, gameFor || null);
       setQ('');
       setOpts(['', '']);
     }, 'Quick Call is live ⚡');
@@ -62,13 +70,37 @@ function QuickCallsHost({ seat, calls, answers, games, events }) {
   return (
     <section className="host-card">
       <h3>⚡ Quick Calls</h3>
-      <p className="muted">Fast questions about the next few minutes of play. Free to answer, and right answers earn item boxes.</p>
+      <p className="muted">Free to answer. Right answers earn item boxes, 3 in a row is On Fire, and 5 in a row earns a 🌟 Golden box.</p>
+
+      <div className={`auto-toggle ${room.auto_calls ? 'on' : ''}`}>
+        <span>
+          <b>Auto Calls {room.auto_calls ? 'on' : 'off'}</b>
+          <small>A new call every few minutes during live NFL and college games: snap, drive, recap and stat-line calls that settle themselves from ESPN.</small>
+        </span>
+        <button
+          type="button"
+          className={`btn ${room.auto_calls ? 'btn-ghost' : 'btn-go'}`}
+          disabled={busy}
+          onClick={() => run(() => api.setAutoCalls(seat, !room.auto_calls), room.auto_calls ? 'Auto Calls off' : 'Auto Calls on ⚡')}
+        >
+          {room.auto_calls ? 'Turn off' : 'Turn on'}
+        </button>
+      </div>
 
       {open.map((c) => (
         <div key={c.id} className="host-open-call">
           <p className="host-q">
-            <b>{c.question}</b> <span className="muted">{counts(c.id)} answered</span>
+            <b>{c.question}</b>
+            {c.game_id && <span className="muted"> ({gameName(c.game_id)})</span>} <span className="muted">{counts(c.id)} answered</span>
           </p>
+          {c.source === 'auto' ? (
+            <div className="btn-row">
+              <span className="muted">Settles itself from ESPN.</span>
+              <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => run(() => api.resolveCall(seat, c.id, null), 'Voided')}>
+                Void
+              </button>
+            </div>
+          ) : (
           <div className="btn-row">
             {c.options.map((o) => (
               <button key={o.key} type="button" className="btn btn-good" disabled={busy} onClick={() => run(() => api.resolveCall(seat, c.id, o.key), `Called it: ${o.label}`)}>
@@ -79,8 +111,22 @@ function QuickCallsHost({ seat, calls, answers, games, events }) {
               Void
             </button>
           </div>
+          )}
         </div>
       ))}
+
+      {live.length > 0 && (
+        <label className="field">
+          <span>Game</span>
+          <select value={gameFor} onChange={(e) => setCallGame(e.target.value)}>
+            {live.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.away_team} @ {g.home_team}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       <div className="presets">
         {presets.map(([pq, po]) => (
@@ -106,7 +152,7 @@ function QuickCallsHost({ seat, calls, answers, games, events }) {
           </button>
         )}
         <select value={secs} onChange={(e) => setSecs(Number(e.target.value))} aria-label="Answer window">
-          {[30, 60, 90, 120].map((s) => (
+          {[20, 30, 60, 90, 120].map((s) => (
             <option key={s} value={s}>
               {s} seconds
             </option>
@@ -468,7 +514,7 @@ export default function HostPanel({ seat, room, calls, answers, markets, games, 
           Game on a laptop hooked to the TV? Open TV mode there and pop out the overlay: it floats over the game, even full screen.
         </p>
       </section>
-      <QuickCallsHost seat={seat} calls={calls} answers={answers} games={games} events={events} />
+      <QuickCallsHost seat={seat} room={room} calls={calls} answers={answers} games={games} events={events} />
       <BotsHost seat={seat} players={players} />
       <PropsHost seat={seat} markets={markets} games={games} events={events} />
       <GradeHost seat={seat} legs={legs} bets={bets} players={players} games={games} />
