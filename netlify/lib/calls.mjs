@@ -113,15 +113,32 @@ function recapCalls(L) {
   return out.filter((c) => c.answer >= 0);
 }
 
-function statCalls(L) {
+// Typical full-game numbers, so early lines don't just multiply a hot start by four.
+const TYPICAL = {
+  americanfootball_nfl: { firstDowns: 20, totalYards: 330, rushLeader: 70 },
+  americanfootball_ncaaf: { firstDowns: 22, totalYards: 400, rushLeader: 90 },
+};
+
+// Projected final: what they have now, plus the rest of the game at a rate that
+// starts at the typical rate and leans on their actual pace as the game goes on.
+export function projectLine(cur, elapsed, typical) {
+  const e = Math.min(Math.max(elapsed, 1), 59);
+  const w = e / 60;
+  const rate = w * (cur / e) + (1 - w) * (typical / 60);
+  return Math.floor(cur + rate * (60 - e)) + 0.5;
+}
+
+function statCalls(L, sport = 'americanfootball_nfl') {
   if (L.period > 3 || L.elapsed < 8) return [];
   const out = [];
-  const pace = (cur) => Math.floor((cur * 60) / Math.max(L.elapsed, 1)) + 0.5;
+  const T = TYPICAL[sport] || TYPICAL.americanfootball_nfl;
   for (const team of [L.away, L.home]) {
     const s = L.teamStats[team];
     if (!s) continue;
-    out.push({ question: `${nick(team)} first downs at the final: over or under ${pace(num(s.firstDowns))}?`, options: ['Over', 'Under'], resolver: { type: 'team_stat', team, stat: 'firstDowns', line: pace(num(s.firstDowns)) } });
-    out.push({ question: `${nick(team)} total yards at the final: over or under ${pace(num(s.totalYards))}?`, options: ['Over', 'Under'], resolver: { type: 'team_stat', team, stat: 'totalYards', line: pace(num(s.totalYards)) } });
+    const fd = projectLine(num(s.firstDowns), L.elapsed, T.firstDowns);
+    const yds = projectLine(num(s.totalYards), L.elapsed, T.totalYards);
+    out.push({ question: `${nick(team)} first downs at the final: over or under ${fd}?`, options: ['Over', 'Under'], resolver: { type: 'team_stat', team, stat: 'firstDowns', line: fd } });
+    out.push({ question: `${nick(team)} total yards at the final: over or under ${yds}?`, options: ['Over', 'Under'], resolver: { type: 'team_stat', team, stat: 'totalYards', line: yds } });
   }
   const rec = L.players.filter((p) => p.cat === 'receiving').sort((a, b) => num(b.stats.YDS) - num(a.stats.YDS));
   if (rec.length >= 2) {
@@ -129,7 +146,7 @@ function statCalls(L) {
   }
   const rush = L.players.filter((p) => p.cat === 'rushing').sort((a, b) => num(b.stats.YDS) - num(a.stats.YDS))[0];
   if (rush && num(rush.stats.YDS) > 10) {
-    const line = pace(num(rush.stats.YDS));
+    const line = projectLine(num(rush.stats.YDS), L.elapsed, T.rushLeader);
     out.push({ question: `${rush.name} rushing yards at the final: over or under ${line}?`, options: ['Over', 'Under'], resolver: { type: 'player_stat', name: rush.name, cat: 'rushing', label: 'YDS', line } });
   }
   return out;
@@ -156,7 +173,7 @@ export function writeCall(L, game) {
       if (c) return { kind, question: c.question, options: c.options, resolver: { type: 'recap' }, answer: String(c.answer) };
     }
     if (kind === 'stat') {
-      const c = pick(statCalls(L));
+      const c = pick(statCalls(L, game?.sport_key));
       if (c) return { kind, question: c.question, options: c.options, resolver: c.resolver, answer: null };
     }
   }
@@ -307,7 +324,7 @@ export async function runRoomCalls(sb, room, { generate = true } = {}) {
   for (const g of ordered.slice(0, 3)) {
     try {
       const L = await live(g);
-      out.tried.push(L ? `${nick(g.away_team)}@${nick(g.home_team)} ${L.state} ${L.detail} t=${L.elapsed.toFixed(1)} drive=${!!L.currentDrive} stat=${statCalls(L).length} recap=${recapCalls(L).length}` : `${nick(g.away_team)}@${nick(g.home_team)} no data`);
+      out.tried.push(L ? `${nick(g.away_team)}@${nick(g.home_team)} ${L.state} ${L.detail} t=${L.elapsed.toFixed(1)} drive=${!!L.currentDrive} stat=${statCalls(L, g.sport_key).length} recap=${recapCalls(L).length}` : `${nick(g.away_team)}@${nick(g.home_team)} no data`);
       if (!L || L.state !== 'in') continue;
       const c = writeCall(L, g);
       if (!c) continue;

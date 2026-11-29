@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { readLive, writeCall, settle, driveOutcome } from '../netlify/lib/calls.mjs';
+import { readLive, writeCall, settle, driveOutcome, projectLine } from '../netlify/lib/calls.mjs';
 
 const json = JSON.parse(fs.readFileSync(new URL('./fixtures/espn-nfl-live-chi-det.json', import.meta.url)));
 const L = readLive(json);
@@ -83,4 +83,14 @@ test('an open drive is not treated as finished, and plays are not doubled', () =
   assert.equal(new Set(ids).size, ids.length);
   const call = { options: opts(['Touchdown', 'Field goal', 'Punt', 'Something else']), closes_at: new Date(Date.now() - 60_000).toISOString() };
   assert.equal(settle(call, { resolver: { type: 'drive', drive_id: cur.id } }, live), null);
+});
+
+test('stat lines lean on typical totals early, on real pace late', () => {
+  // 128 yards in 14 minutes is a 549-yard pace; the line should stay believable
+  const early = projectLine(128, 14, 330);
+  assert.ok(early > 330 && early < 480, `early line ${early}`);
+  // late in the game the line tracks what they've actually done
+  const late = projectLine(300, 45, 330);
+  assert.ok(late > 380 && late < 410, `late line ${late}`);
+  assert.equal(projectLine(10, 30, 20) % 1, 0.5); // always a half point, no pushes
 });
