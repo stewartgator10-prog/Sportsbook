@@ -48,7 +48,7 @@ export default function Track({ players, room, online, moods, projectiles, clear
       <ol className="track-lanes" aria-label="Standings">
         {lanes.map((p) => {
           const r = rankOf[p.id];
-          const asleep = !online.has(p.id);
+          const asleep = !p.is_bot && !online.has(p.id);
           const frozen = p.frozen_until && new Date(p.frozen_until).getTime() > now;
           const delta = Number(p.bankroll) - Number(room.starting_bank);
           return (
@@ -71,6 +71,7 @@ export default function Track({ players, room, online, moods, projectiles, clear
                 <span className={`rank rank-${r}`}>{ord(r)}</span>
                 <span className="lane-name">
                   {p.nickname}
+                  {p.is_bot && <span className="bot-tag" aria-label="computer player"> 🤖</span>}
                   {p.id === meId && <span className="you"> (you)</span>}
                 </span>
                 <span className="lane-bank">

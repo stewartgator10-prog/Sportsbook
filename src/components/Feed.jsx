@@ -33,6 +33,17 @@ export default function Feed({ events, bets, legsByBet, players, reactionsByBet,
         const pl = e.payload || {};
         let cls = 'feed-line';
         let icon = null;
+        if (e.kind === 'bot_chat' && p) {
+          return (
+            <li key={e.id} className="feed-chat">
+              <img className="feed-av" src={`/avatars/${characterOf(p.avatar).key}-cheer.webp`} alt="" width="34" height="34" />
+              <span className="chat-bubble">
+                <b>{p.nickname} 🤖</b> {e.message}
+              </span>
+              <time className="feed-time">{timeAgo(e.created_at)}</time>
+            </li>
+          );
+        }
         if (e.kind === 'item_used') {
           cls += ` feed-item item-${pl.item}${pl.blocked ? ' blocked' : ''}`;
           icon = ITEMS[pl.item]?.emoji;

@@ -910,3 +910,16 @@ body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--gr
 .slip .chip { flex: 1 1 0; padding: 6px 0; min-width: 0; text-align: center; }
 /* The main action stays visible while the slip scrolls. */
 .slip > .btn-go.big { position: sticky; bottom: -14px; margin-bottom: -2px; box-shadow: 0 5px 0 var(--ink), 0 -10px 16px var(--grape-2); }
+
+/* ───────── bots ───────── */
+.bot-tag { font-size: 0.85em; }
+.feed-chat { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: start; }
+.chat-bubble {
+  position: relative; background: var(--grape-3); border: 2px solid var(--ink); border-radius: 4px 16px 16px 16px;
+  padding: 8px 12px; font-size: 0.92rem; line-height: 1.35;
+}
+.chat-bubble b { display: block; color: var(--gold); font-size: 0.8rem; }
+.bot-list { list-style: none; padding: 0; margin: 0 0 10px; display: grid; gap: 6px; }
+.bot-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--grape-3); border-radius: 12px; padding: 6px 6px 6px 12px; }
+.host-card .btn-row select { flex: 1; min-width: 0; }
+.solo { border-color: var(--ink); }

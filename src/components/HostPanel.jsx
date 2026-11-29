@@ -383,6 +383,52 @@ function GradeHost({ seat, legs, bets, players, games }) {
   );
 }
 
+const BOTS = [
+  ['fade', 'Fade Fiona', 'Bets against the leader, loves a Blue Shell'],
+  ['lock', 'Lock Larry', 'Bets the favorites'],
+  ['parlay', 'Parlay Pete', 'Long-shot parlays'],
+  ['vibes', 'Vibes Vince', 'Gut picks and TD scorers'],
+  ['sharp', 'Sharp Sam', 'Spreads and totals'],
+];
+
+function BotsHost({ seat, players }) {
+  const [busy, run] = useAction();
+  const bots = Object.values(players).filter((p) => p.is_bot);
+  const [persona, setPersona] = useState(BOTS[0][0]);
+  return (
+    <section className="host-card">
+      <h3>🤖 Bots</h3>
+      <p className="muted">Computer players run by Claude. They bet, answer Quick Calls, throw items and talk trash while your phone has the room open.</p>
+      {bots.length > 0 && (
+        <ul className="bot-list">
+          {bots.map((b) => (
+            <li key={b.id}>
+              <span>
+                <b>{b.nickname}</b> <span className="muted">{b.bankroll} Bucks</span>
+              </span>
+              <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => run(() => api.removeBot(seat, b.id), `${b.nickname} left`)}>
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="btn-row">
+        <select value={persona} onChange={(e) => setPersona(e.target.value)} aria-label="Bot personality">
+          {BOTS.map(([k, name, blurb]) => (
+            <option key={k} value={k}>
+              {name}: {blurb}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="btn btn-go" disabled={busy || bots.length >= 6} onClick={() => run(() => api.addBot(seat, persona), 'Bot added')}>
+          Add bot
+        </button>
+      </div>
+    </section>
+  );
+}
+
 export default function HostPanel({ seat, room, calls, answers, markets, games, events, legs, bets, players }) {
   const [busy, run] = useAction();
   const toast = useToast();
@@ -422,6 +468,7 @@ export default function HostPanel({ seat, room, calls, answers, markets, games, 
         </p>
       </section>
       <QuickCallsHost seat={seat} calls={calls} answers={answers} games={games} events={events} />
+      <BotsHost seat={seat} players={players} />
       <PropsHost seat={seat} markets={markets} games={games} events={events} />
       <GradeHost seat={seat} legs={legs} bets={bets} players={players} games={games} />
       <section className="host-card danger">

@@ -67,6 +67,61 @@ function HostForm() {
   );
 }
 
+const BOT_ORDER = ['fade', 'lock', 'parlay', 'vibes', 'sharp'];
+
+function SoloForm() {
+  const nav = useNavigate();
+  const toast = useToast();
+  const [nickname, setNickname] = useState('');
+  const [avatar, setAvatar] = useState('tiger');
+  const [bots, setBots] = useState(3);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const r = await api.createRoom({
+        roomName: 'Solo vs Bots',
+        nickname,
+        avatar,
+        sports: ['americanfootball_nfl', 'americanfootball_ncaaf', 'basketball_nba', 'icehockey_nhl'],
+        startingBank: 1000,
+      });
+      const seat = { playerId: r.player_id, secret: r.secret };
+      saveSeat(r.code, seat);
+      for (const persona of BOT_ORDER.slice(0, bots)) await api.addBot(seat, persona);
+      nav(`/r/${r.code}`);
+    } catch (err) {
+      toast(err.message, 'error');
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="panel solo" onSubmit={submit}>
+      <h2>Play solo</h2>
+      <p className="muted">Take on computer players run by Claude. They bet, answer Quick Calls, throw items and talk trash.</p>
+      <label className="field">
+        <span>Your nickname</span>
+        <input value={nickname} maxLength={20} onChange={(e) => setNickname(e.target.value)} required />
+      </label>
+      <CharacterPicker value={avatar} onChange={setAvatar} />
+      <fieldset className="field">
+        <legend>Opponents</legend>
+        <div className="chip-row wrap">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button type="button" key={n} className={`chip ${bots === n ? 'on' : ''}`} aria-pressed={bots === n} onClick={() => setBots(n)}>
+              {n} bot{n === 1 ? '' : 's'}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <button className="btn btn-go big" disabled={busy || !nickname.trim()}>
+        {busy ? 'Dealing in the bots…' : 'Start a solo game'}
+      </button>
+    </form>
+  );
+}
+
 function JoinForm() {
   const nav = useNavigate();
   const [code, setCode] = useState('');
@@ -111,6 +166,7 @@ export default function Home() {
         <HostForm />
         <div className="home-side">
           <JoinForm />
+          <SoloForm />
           <section className="panel how">
             <h2>How a night works</h2>
             <ol>

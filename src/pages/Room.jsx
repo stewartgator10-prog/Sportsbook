@@ -175,6 +175,27 @@ export default function Room() {
     dockObserver.current.observe(el);
   }, []);
 
+  // Computer players: the host's phone gives them a turn every minute, and right
+  // after a Quick Call opens so they can answer in time. The server throttles.
+  const hasBots = players.some((p) => p.is_bot);
+  const roomOpen = r.room?.status === 'open';
+  useEffect(() => {
+    if (!isHost || !hasBots || !roomOpen || !seat) return undefined;
+    const turn = () => api.botsTurn(seat).catch(() => {});
+    const first = setTimeout(turn, 3000);
+    const t = setInterval(turn, 60_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(t);
+    };
+  }, [isHost, hasBots, roomOpen, seat]);
+  const openCallId = Object.values(r.calls).find((c) => c.status === 'open')?.id;
+  useEffect(() => {
+    if (!isHost || !hasBots || !openCallId || !seat) return undefined;
+    const t = setTimeout(() => api.botsTurn(seat, 'call').catch(() => {}), 5000);
+    return () => clearTimeout(t);
+  }, [openCallId, isHost, hasBots, seat]);
+
   const shareInvite = async () => {
     const link = `${window.location.origin}/r/${r.room.code}`;
     try {

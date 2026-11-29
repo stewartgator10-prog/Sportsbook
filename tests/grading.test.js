@@ -64,3 +64,29 @@ test('Sports Game Odds results: final score and non-passing TDs per player', () 
   // passers get no credit for touchdown passes
   assert.equal(Object.values(r.playerTds).find((x) => x.name === 'Jared Goff')?.tds ?? 0, 0);
 });
+
+test('bot menu: every ref maps to the exact bet it names', async () => {
+  const { buildMenu, fallbackActions } = await import('../netlify/lib/bots.mjs');
+  const game = {
+    id: 'g1', home_team: 'Minnesota Vikings', away_team: 'Atlanta Falcons', commence_time: '2026-11-29T18:00:00Z',
+    odds: {
+      h2h: [{ name: 'Minnesota Vikings', price: -323 }, { name: 'Atlanta Falcons', price: 261 }],
+      spreads: [{ name: 'Minnesota Vikings', price: -115, point: -6.5 }, { name: 'Atlanta Falcons', price: -104, point: 6.5 }],
+      totals: [{ name: 'Over', price: -114, point: 41.5 }, { name: 'Under', price: -106, point: 41.5 }],
+    },
+    props: { anytime: [{ id: 'BIJAN_ROBINSON_1_NFL', name: 'Bijan Robinson', price: -125 }] },
+  };
+  const market = { id: 'm1', title: 'Overtime?', options: [{ key: 'a', label: 'Yes', price: 1200 }, { key: 'b', label: 'No', price: -2000 }] };
+  const call = { id: 'c1', question: 'Run or pass?', options: [{ key: 'a', label: 'Run' }, { key: 'b', label: 'Pass' }], closes_at: new Date(Date.now() + 60000).toISOString(), answeredBy: [] };
+  const state = { games: [game], markets: [market], calls: [call], tickets: [], bots: [{ id: 'b1', nickname: 'Lock Larry', frozen: false }] };
+  const m = buildMenu(state);
+  assert.deepEqual(m.legs['G1.ml.home'], { type: 'game', game_id: 'g1', market: 'h2h', selection: 'Minnesota Vikings', point: null, price: -323 });
+  assert.equal(m.legs['G1.sp.away'].point, 6.5);
+  assert.equal(m.legs['G1.under'].selection, 'Under');
+  assert.equal(m.legs['G1.td1'].selection, 'BIJAN_ROBINSON_1_NFL');
+  assert.deepEqual(m.legs['P1.a'], { type: 'prop', market_id: 'm1', option: 'a', price: 1200 });
+  assert.equal(m.calls.C1.id, 'c1');
+  const fb = fallbackActions(state);
+  assert.equal(fb.length, 1);
+  assert.equal(fb[0].type, 'answer_call');
+});

@@ -1,0 +1,143 @@
+// Computer opponents. One Haiku call per "turn" decides what every bot in a room does:
+// bet, answer the Quick Call, throw items, react, talk trash. Every action goes through
+// the same RPCs (and rules) as a person, using the bot's own seat.
+import Anthropic from '@anthropic-ai/sdk';
+import { z } from 'zod';
+import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
+import { anthropicKey } from './env.mjs';
+
+export const PERSONAS = {
+  lock: 'Lock Larry: steady and smug. Bets favorites (negative moneylines, chalk spreads), mostly singles, 50 to 150 Bucks. Loves a Shield.',
+  parlay: 'Parlay Pete: a dreamer. Fires 3 to 4 leg parlays at long odds for 10 to 40 Bucks, plus the odd long-shot prop. Never learns.',
+  fade: 'Fade Fiona: contrarian. Bets against whoever is winning and against popular picks, 25 to 100 Bucks. Lives to throw Blue Shells and Freezes at the leader.',
+  vibes: 'Vibes Vince: pure gut. Chases touchdown scorers and fun props, random stakes 20 to 200 Bucks, loud trash talk.',
+  sharp: 'Sharp Sam: the analyst. Spreads and totals only, 40 to 120 Bucks, quietly confident, uses Boost and Mulligan on own tickets.',
+};
+
+const fmt = (n) => (n > 0 ? `+${n}` : `${n}`);
+const short = (team) => String(team).split(' ').slice(-1)[0];
+
+// Everything a bot could do this turn, as short refs → concrete actions.
+export function buildMenu(state) {
+  const legs = {};
+  const lines = [];
+  state.games.forEach((g, gi) => {
+    const G = `G${gi + 1}`;
+    const parts = [];
+    for (const o of g.odds?.h2h || []) {
+      const side = o.name === g.home_team ? 'home' : o.name === g.away_team ? 'away' : 'draw';
+      const ref = `${G}.ml.${side}`;
+      legs[ref] = { type: 'game', game_id: g.id, market: 'h2h', selection: o.name, point: null, price: o.price };
+      parts.push(`${ref} ${short(o.name)} ML ${fmt(o.price)}`);
+    }
+    for (const o of g.odds?.spreads || []) {
+      const ref = `${G}.sp.${o.name === g.home_team ? 'home' : 'away'}`;
+      legs[ref] = { type: 'game', game_id: g.id, market: 'spreads', selection: o.name, point: o.point, price: o.price };
+      parts.push(`${ref} ${short(o.name)} ${fmt(o.point)} (${fmt(o.price)})`);
+    }
+    for (const o of g.odds?.totals || []) {
+      const ref = `${G}.${o.name === 'Over' ? 'over' : 'under'}`;
+      legs[ref] = { type: 'game', game_id: g.id, market: 'totals', selection: o.name, point: o.point, price: o.price };
+      parts.push(`${ref} ${o.name} ${o.point} (${fmt(o.price)})`);
+    }
+    (g.props?.anytime || []).slice(0, 6).forEach((p, pi) => {
+      const ref = `${G}.td${pi + 1}`;
+      legs[ref] = { type: 'game', game_id: g.id, market: 'player_td', selection: p.id, point: null, price: p.price };
+      parts.push(`${ref} ${p.name} anytime TD ${fmt(p.price)}`);
+    });
+    lines.push(`${G}: ${g.away_team} at ${g.home_team}, ${new Date(g.commence_time).toUTCString().slice(0, 22)} UTC\n   ${parts.join(' | ')}`);
+  });
+  state.markets.forEach((m, mi) => {
+    const P = `P${mi + 1}`;
+    const parts = m.options.map((o) => {
+      legs[`${P}.${o.key}`] = { type: 'prop', market_id: m.id, option: o.key, price: o.price };
+      return `${P}.${o.key} ${o.label} ${fmt(o.price)}`;
+    });
+    lines.push(`${P}: "${m.title}"  ${parts.join(' | ')}`);
+  });
+  const calls = {};
+  state.calls.forEach((c, ci) => {
+    calls[`C${ci + 1}`] = c;
+  });
+  const tickets = {};
+  state.tickets.forEach((t, ti) => {
+    tickets[`T${ti + 1}`] = t;
+  });
+  return { legs, lines, calls, tickets };
+}
+
+const ActionSchema = z.object({
+  actions: z.array(
+    z.object({
+      bot: z.string().describe('The bot nickname'),
+      type: z.enum(['bet', 'answer_call', 'use_item', 'react', 'chat']),
+      picks: z.array(z.string()).describe('bet: 1 to 4 leg refs from the menu; otherwise empty'),
+      stake: z.number().describe('bet: Bucks to risk; otherwise 0'),
+      call: z.string().describe('answer_call: call ref like C1; otherwise empty'),
+      option: z.string().describe('answer_call: option key; otherwise empty'),
+      item: z.string().describe("use_item: the bot's item ref like I1; otherwise empty"),
+      target: z.string().describe('use_item: a player nickname or ticket ref (T1, O1) when the item needs one; react: ticket ref; otherwise empty'),
+      emoji: z.string().describe('react: one of 🔥 😂 🧊 💀 🙏 🐐; otherwise empty'),
+      message: z.string().describe('chat: one short line; otherwise empty'),
+    }),
+  ),
+});
+
+const SYSTEM = `You control the computer players in Bad Beat Club, a play-money sportsbook party game. Play each bot in character, make the game fun for the humans, and keep it lively but not spammy.
+
+Each turn, decide what each bot does (0 to 2 actions per bot):
+- bet: pick 1 to 4 leg refs from the board menu (at most one leg per game; G1.* refs share a game). Stakes must fit the bot's bankroll and style. Bots do not bet every turn; about half the time is right, less if they already have several open tickets.
+- answer_call: every bot that hasn't answered an open Quick Call should answer it, guessing in character.
+- use_item: use items the bot holds, sensibly. Blue Shell (shell) hits the leader automatically, so use it when the bot is not in 1st. Freeze needs a player nickname. Jinx needs another player's open ticket ref (T#). Boost, Mulligan and Swap need the bot's own open ticket ref (O#). Shield needs nothing.
+- react: put an emoji on another player's ticket (T#), mostly the humans'.
+- chat: one short trash-talk line in the bot's voice, under 90 characters, PG and playful, about the game or the table. At most 2 chat lines across all bots per turn.
+
+Only use refs that appear in the menus. Fill unused fields with "" or 0 or [].`;
+
+export async function decideActions(state, menu) {
+  const bots = state.bots
+    .map((b) => {
+      const items = b.items.map((it, i) => `I${i + 1}=${it.item}`).join(', ') || 'none';
+      const own = state.ownTickets[b.id] || [];
+      const ownTxt = own.map((t) => `${t.ref} ${t.summary}`).join('; ') || 'none';
+      const answered = state.calls.filter((c) => c.answeredBy.includes(b.id)).length === state.calls.length;
+      return `- ${b.nickname} (${PERSONAS[b.bot_persona] || 'plays for fun'})\n  bankroll ${b.bankroll}, rank ${b.rank} of ${state.players.length}${b.frozen ? ', FROZEN (cannot bet or answer)' : ''}${b.shielded ? ', shielded' : ''}; items: ${items}; own open tickets: ${ownTxt}${state.calls.length && !answered ? '; has NOT answered the open Quick Call' : ''}`;
+    })
+    .join('\n');
+  const standings = state.players.map((p, i) => `${i + 1}. ${p.nickname}${p.is_bot ? ' (bot)' : ''} ${p.bankroll}`).join(', ');
+  const calls = Object.entries(menu.calls).map(([ref, c]) => `${ref}: "${c.question}" options ${c.options.map((o) => `${o.key}=${o.label}`).join(', ')} (${Math.round((new Date(c.closes_at) - Date.now()) / 1000)}s left)`).join('\n');
+  const tickets = Object.entries(menu.tickets).map(([ref, t]) => `${ref}: ${t.owner} ${t.summary}${t.jinxed ? ' (already jinxed)' : ''}`).join('\n');
+  const prompt = [
+    `Standings: ${standings}`,
+    `Bots:\n${bots}`,
+    calls && `Open Quick Calls:\n${calls}`,
+    `Board:\n${menu.lines.join('\n') || '(nothing open)'}`,
+    tickets && `Other players' open tickets:\n${tickets}`,
+    state.recent.length && `Recent feed (newest first):\n${state.recent.map((e) => `- ${e}`).join('\n')}`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  const client = new Anthropic({ apiKey: anthropicKey() });
+  const res = await client.beta.messages.parse({
+    model: 'claude-haiku-5-5',
+    max_tokens: 4000,
+    system: SYSTEM,
+    messages: [{ role: 'user', content: prompt }],
+    output_config: { effort: 'low', format: betaZodOutputFormat(ActionSchema) },
+  });
+  if (res.stop_reason === 'refusal') return [];
+  return res.parsed_output?.actions || [];
+}
+
+// If Claude is unavailable, bots still answer Quick Calls so solo play keeps moving.
+export function fallbackActions(state) {
+  const out = [];
+  for (const b of state.bots) {
+    for (const [i, c] of state.calls.entries()) {
+      if (c.answeredBy.includes(b.id) || b.frozen) continue;
+      out.push({ bot: b.nickname, type: 'answer_call', call: `C${i + 1}`, option: c.options[Math.floor(Math.random() * c.options.length)].key, picks: [], stake: 0, item: '', target: '', emoji: '', message: '' });
+    }
+  }
+  return out;
+}

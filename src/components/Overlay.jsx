@@ -50,7 +50,7 @@ export default function Overlay({ room, players, online, moods, highlight, layou
               <Avatar
                 avatar={p.avatar}
                 size={layout === 'rail' ? 72 : 54}
-                asleep={!online.has(p.id)}
+                asleep={!p.is_bot && !online.has(p.id)}
                 frozen={p.frozen_until && new Date(p.frozen_until).getTime() > now}
                 shielded={p.shielded}
                 onFire={p.streak >= 3}
