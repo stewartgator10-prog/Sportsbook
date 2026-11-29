@@ -426,7 +426,7 @@ export default function Room() {
                 games={games}
                 markets={r.markets}
                 selected={selected}
-                onPick={closed ? () => {} : onPick}
+                onPick={closed || clockOut ? () => {} : onPick}
                 demo={demo}
                 syncing={syncing}
                 now={now}

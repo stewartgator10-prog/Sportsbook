@@ -1082,3 +1082,4 @@ body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--gr
   background: var(--hot); color: #fff; text-decoration: none; border: 3px solid var(--ink); border-radius: 99px;
   box-shadow: 0 4px 0 var(--ink); font-weight: 700;
 }
+.tut-actions .btn { white-space: nowrap; font-size: 1rem; padding-left: 12px; padding-right: 12px; }
