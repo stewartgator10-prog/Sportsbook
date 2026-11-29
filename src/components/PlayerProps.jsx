@@ -5,7 +5,7 @@ import { fmtAm } from '../lib/format.js';
 export function playerLeg(game, market, p) {
   return {
     key: `${game.id}:${market}:${p.id}`,
-    group: `${game.id}:${market}:${p.id}`,
+    group: market === 'player_first_td' ? `${game.id}:${market}` : `${game.id}:${market}:${p.id}`,
     gameKey: game.id,
     type: 'game',
     game_id: game.id,
@@ -15,11 +15,12 @@ export function playerLeg(game, market, p) {
     price: p.price,
     label: `${p.name} ${market === 'player_td' ? 'anytime TD' : 'first TD'}`,
     event_label: `${game.away_team} @ ${game.home_team}`,
+    live: new Date(game.commence_time).getTime() <= Date.now(),
   };
 }
 
 // Anytime TD and First TD scorer odds for one NFL game, loaded on first open.
-export default function PlayerProps({ game, selected, onPick }) {
+export default function PlayerProps({ game, selected, onPick, liveOpen = false }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [q, setQ] = useState('');
@@ -81,7 +82,7 @@ export default function PlayerProps({ game, selected, onPick }) {
                     key={k}
                     type="button"
                     className={`odds-btn ${selected.has(leg.key) ? 'on' : ''}`}
-                    disabled={started}
+                    disabled={started && !liveOpen}
                     onClick={() => onPick(leg)}
                     aria-pressed={selected.has(leg.key)}
                     aria-label={`${leg.label} at ${fmtAm(p.price)}`}
@@ -94,6 +95,7 @@ export default function PlayerProps({ game, selected, onPick }) {
           ))}
         </div>
       )}
+      {started && liveOpen && <p className="pp-foot live">🔴 Live odds. Players who already scored are off the board{(props.first || []).length ? '' : ', and First TD is closed'}.</p>}
       {props.updated_at && <p className="pp-foot">Odds via {props.source === 'odds_api' ? 'The Odds API' : 'Sports Game Odds'}. Graded from the play-by-play.</p>}
     </section>
   );

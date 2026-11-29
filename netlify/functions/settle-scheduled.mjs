@@ -2,6 +2,7 @@
 // Exits after one quick query when nothing is riding on a game in progress.
 import { adminClient, runGrading } from '../lib/server.mjs';
 import { runRoomCalls } from '../lib/calls.mjs';
+import { runLiveChecks } from '../lib/live.mjs';
 
 export default async () => {
   const sb = adminClient();
@@ -9,6 +10,9 @@ export default async () => {
     console.error('SUPABASE_SERVICE_ROLE_KEY is not set; skipping grading.');
     return;
   }
+  // Live legs first, so a bet priced before a score is voided before it can be graded.
+  const live = await runLiveChecks(sb).catch((e) => ({ errors: [e.message] }));
+  if (live.voided?.length || live.errors?.length) console.log('live checks', JSON.stringify(live));
   const result = await runGrading(sb);
   if (result.tracked || result.errors.length) console.log('grading', JSON.stringify(result));
   // Backup settling for auto Quick Calls whose host phone went quiet (no new calls are written here).

@@ -23,6 +23,24 @@ async function loadState(sb, room) {
       sb.from('bbc_bet_legs').select('bet_id, label').eq('room_id', room.id).eq('status', 'pending'),
       sb.from('bbc_events').select('message').eq('room_id', room.id).order('id', { ascending: false }).limit(8),
     ]);
+  // Games in progress with a live window open right now: bots can bet those too.
+  const { data: wins } = await sb
+    .from('bbc_live_windows')
+    .select('game_id, closes_at, props_live')
+    .eq('room_id', room.id)
+    .eq('status', 'open')
+    .gt('closes_at', new Date(Date.now() + 10_000).toISOString());
+  let liveGames = [];
+  if (wins?.length) {
+    const { data } = await sb
+      .from('bbc_games')
+      .select('id, home_team, away_team, commence_time, odds, props, live_detail, away_score, home_score')
+      .in('id', [...new Set(wins.map((w) => w.game_id))]);
+    liveGames = (data || []).map((g) => {
+      const w = wins.filter((x) => x.game_id === g.id).sort((a, b) => b.closes_at.localeCompare(a.closes_at))[0];
+      return { ...g, live: true, closes_at: w.closes_at, props: w.props_live ? g.props : {} };
+    });
+  }
   const ranked = [...players].sort((a, b) => b.bankroll - a.bankroll);
   const legsByBet = {};
   for (const l of legs || []) (legsByBet[l.bet_id] ||= []).push(l);
@@ -37,7 +55,7 @@ async function loadState(sb, room) {
     room,
     players: ranked,
     bots,
-    games: games || [],
+    games: [...liveGames, ...(games || [])],
     markets: openMarkets,
     calls: (calls || []).map((c) => ({ ...c, answeredBy: (answers || []).filter((a) => a.call_id === c.id).map((a) => a.player_id) })),
     tickets: (bets || [])
@@ -126,7 +144,7 @@ export default async (req) => {
 
   // Full Haiku turns: at most once a minute per room. Quick Call answers skip the throttle
   // (they're cheap, answer only unanswered calls, and a snap call can't wait).
-  if (body.reason !== 'call') {
+  if (body.reason !== 'call' && body.reason !== 'live') {
     const { data: claimed } = await sb
       .from('bbc_rooms')
       .update({ bots_ticked_at: new Date().toISOString() })

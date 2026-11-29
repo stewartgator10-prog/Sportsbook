@@ -114,3 +114,27 @@ export function parseResult(event, game) {
     playerTds,
   };
 }
+
+// The SGO event for one of our games. Uses the cached event ID when we have it; otherwise one
+// request maps the whole kickoff slot and remembers every match so later lookups cost 1.
+export async function findSgoEvent(sb, game) {
+  if (!hasSgo()) return null;
+  let event = game.sgo_event_id ? await fetchEventById(game.sgo_event_id) : null;
+  if (event) return event;
+  const t = new Date(game.commence_time).getTime();
+  const from = new Date(t - 45 * 60_000).toISOString();
+  const to = new Date(t + 45 * 60_000).toISOString();
+  const events = await fetchEventsInWindow(game.sport_key, from, to);
+  const { data: slot } = await sb
+    .from('bbc_games')
+    .select('id, home_team, away_team, commence_time')
+    .eq('sport_key', game.sport_key)
+    .gte('commence_time', from)
+    .lte('commence_time', to);
+  for (const g of slot || []) {
+    const m = matchSgoEvent(events, g);
+    if (m) await sb.from('bbc_games').update({ sgo_event_id: m.event.eventID }).eq('id', g.id);
+    if (g.id === game.id) event = m?.event || null;
+  }
+  return event;
+}

@@ -59,6 +59,7 @@ function pickMarket(bookmakers, marketKey) {
     if (market?.outcomes?.length) {
       return {
         book: book.title,
+        updated: market.last_update || book.last_update || null,
         outcomes: market.outcomes.map((o) => {
           const out = { name: o.name, price: Math.round(o.price) };
           if (o.point !== undefined && o.point !== null) out.point = o.point;
@@ -72,11 +73,13 @@ function pickMarket(bookmakers, marketKey) {
 
 export function mapOddsEvent(ev) {
   const odds = {};
+  const odds_times = {}; // when the book last moved each market (live bets are checked against it)
   let bookmaker = null;
   for (const key of ['h2h', 'spreads', 'totals']) {
     const m = pickMarket(ev.bookmakers || [], key);
     if (m) {
       odds[key] = m.outcomes;
+      if (m.updated) odds_times[key] = m.updated;
       bookmaker ??= m.book;
     }
   }
@@ -88,6 +91,7 @@ export function mapOddsEvent(ev) {
     home_team: ev.home_team,
     away_team: ev.away_team,
     odds,
+    odds_times,
     bookmaker,
     is_demo: false,
     odds_updated_at: new Date().toISOString(),
@@ -127,6 +131,16 @@ export async function syncOdds(sb, sports) {
     }
   }
   return result;
+}
+
+// One game's current lines (3 credits: h2h + spreads + totals, US books). Used by live windows.
+export async function fetchEventOdds(sportKey, eventId) {
+  const apiKey = oddsKey();
+  if (!apiKey) throw new Error('ODDS_API_KEY is not set.');
+  const url = `${ODDS_API}/sports/${sportKey}/events/${encodeURIComponent(eventId)}/odds?apiKey=${apiKey}&regions=us&markets=h2h,spreads,totals&oddsFormat=american&dateFormat=iso`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Odds API ${res.status}: ${(await res.text()).slice(0, 160)}`);
+  return { event: await res.json(), remaining: res.headers.get('x-requests-remaining') };
 }
 
 export { runGrading } from './grading.mjs';

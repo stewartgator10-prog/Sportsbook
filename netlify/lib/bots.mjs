@@ -45,7 +45,10 @@ export function buildMenu(state) {
       legs[ref] = { type: 'game', game_id: g.id, market: 'player_td', selection: p.id, point: null, price: p.price };
       parts.push(`${ref} ${p.name} anytime TD ${fmt(p.price)}`);
     });
-    lines.push(`${G}: ${g.away_team} at ${g.home_team}, ${new Date(g.commence_time).toUTCString().slice(0, 22)} UTC\n   ${parts.join(' | ')}`);
+    const when = g.live
+      ? `LIVE NOW ${g.away_score ?? '?'}-${g.home_score ?? '?'}${g.live_detail ? `, ${g.live_detail}` : ''}; live window closes in ${Math.max(0, Math.round((new Date(g.closes_at) - Date.now()) / 1000))}s`
+      : `${new Date(g.commence_time).toUTCString().slice(0, 22)} UTC`;
+    lines.push(`${G}: ${g.away_team} at ${g.home_team}, ${when}\n   ${parts.join(' | ')}`);
   });
   state.markets.forEach((m, mi) => {
     const P = `P${mi + 1}`;
@@ -86,7 +89,8 @@ const ActionSchema = z.object({
 const SYSTEM = `You control the computer players in Bad Beat Club, a play-money sportsbook party game. Play each bot in character, make the game fun for the humans, and keep it lively but not spammy.
 
 Each turn, decide what each bot does (0 to 2 actions per bot):
-- bet: pick 1 to 4 leg refs from the board menu (at most one leg per game; G1.* refs share a game). Stakes must fit the bot's bankroll and style. Bots do not bet every turn; about half the time is right, less if they already have several open tickets.
+- bet: pick 1 to 4 leg refs from the board menu. Legs from the same game (refs sharing a G#) make a same-game parlay (SGP); never pick both sides of the same line (Over and Under, both moneylines, both spreads). Stakes must fit the bot's bankroll and style. Bots do not bet every turn; about half the time is right, less if they already have several open tickets.
+- LIVE NOW games have a short live betting window open: this is a big moment, so most bots should jump in with a live bet on that game (a single or a small SGP) that fits their style.
 - answer_call: every bot that hasn't answered an open Quick Call should answer it, guessing in character.
 - use_item: use items the bot holds, sensibly. Blue Shell (shell) hits the leader automatically, so use it when the bot is not in 1st. Freeze needs a player nickname. Jinx needs another player's open ticket ref (T#). Boost, Mulligan and Swap need the bot's own open ticket ref (O#). Shield needs nothing.
 - GOLDEN items are stronger versions (double Boost profit, 50% Jinx, 6-minute Freeze, 20% Blue Shell that ignores Shields, 2-hit Shield, full-refund Mulligan): save them for big moments.

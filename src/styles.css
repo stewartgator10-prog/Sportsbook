@@ -967,3 +967,37 @@ body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--gr
 @keyframes gold-glow { 0%, 100% { box-shadow: var(--lift), 0 0 8px 1px #ffd23f; } 50% { box-shadow: var(--lift), 0 0 22px 5px #ffd23f; } }
 @keyframes shine { 0% { background-position: -150% 0; } 60%, 100% { background-position: 150% 0; } }
 .pick > .avatar { flex: none; }
+
+/* ── Live betting windows ── */
+.live-strip {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 2px 0 10px; padding: 8px 10px; border-radius: var(--r-sm);
+  background: var(--grape-3); border: 2px solid var(--ink);
+}
+.live-strip .live-state { color: var(--muted); font-size: 0.85rem; flex: 1; min-width: 0; }
+.live-strip.open { background: #3a0f1c; border-color: var(--hot); box-shadow: 0 0 0 3px rgba(255, 90, 60, 0.25); }
+.live-strip.open b { font-family: var(--display); letter-spacing: 0.04em; color: #ffd9d1; }
+.live-strip .live-clock { font-family: var(--display); font-size: 1.25rem; color: var(--text); margin-left: auto; font-variant-numeric: tabular-nums; }
+.live-strip.ending .live-clock { color: var(--gold); animation: live-tick 1s steps(2) infinite; }
+.live-strip .live-by { width: 100%; font-size: 0.75rem; color: #e7b9ae; }
+.live-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--hot); box-shadow: 0 0 0 0 rgba(255, 90, 60, 0.7); animation: live-pulse 1.4s infinite; flex: none; }
+.btn-live {
+  background: var(--hot); color: #fff; padding: 8px 12px; font-size: 0.9rem; min-height: 40px;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.btn-live small { font-family: var(--body); font-size: 0.72rem; opacity: 0.85; background: rgba(0, 0, 0, 0.25); padding: 2px 6px; border-radius: 99px; }
+.btn-live:disabled { background: var(--grape-4); color: var(--muted); }
+.game.live-open { border-color: var(--hot); }
+.live-tag {
+  display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 6px;
+  background: var(--hot); color: #fff; font-family: var(--display); font-size: 0.7rem; letter-spacing: 0.05em; vertical-align: 1px;
+}
+.leg-live, .leg-void { display: block; font-size: 0.75rem; margin-top: 2px; }
+.leg-live { color: #b8452f; }
+.leg-void { color: #8a5a00; }
+.slip-legs li.leg-stale { opacity: 0.6; outline: 2px dashed var(--hot); outline-offset: 2px; border-radius: var(--r-sm); }
+.feed-live .feed-msg { color: #ffd9d1; font-weight: 600; }
+.pp-foot.live { color: #ffb4a3; }
+@keyframes live-pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 90, 60, 0.7); } 70% { box-shadow: 0 0 0 8px rgba(255, 90, 60, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 90, 60, 0); } }
+@keyframes live-tick { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .live-dot, .live-strip.ending .live-clock { animation: none; } }

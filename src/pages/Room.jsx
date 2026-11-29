@@ -8,6 +8,7 @@ import { useMoods } from '../hooks/useMoods.js';
 import { useMedia } from '../hooks/useMedia.js';
 import { api, getSeat, saveSeat, forgetSeat } from '../lib/api.js';
 import { fmtBucks } from '../lib/format.js';
+import { LIVE_RESETS } from '../lib/sports.js';
 import { CHARACTERS } from '../lib/characters.js';
 import Track from '../components/Track.jsx';
 import Board, { PropCard } from '../components/Board.jsx';
@@ -122,10 +123,52 @@ export default function Room() {
     setSlip((s) => {
       if (s.some((l) => l.key === leg.key)) return s.filter((l) => l.key !== leg.key);
       const next = s.filter((l) => l.group !== leg.group);
-      return next.length >= 10 ? next : [...next, leg];
+      return next.length >= 12 ? next : [...next, leg];
     });
   }, []);
   const frozen = me?.frozen_until && new Date(me.frozen_until).getTime() > now;
+
+  // ── Live windows: per game, the open window (if any), loading state, and my resets left ──
+  const liveByGame = useMemo(() => {
+    const m = {};
+    for (const w of Object.values(r.windows)) {
+      const g = (m[w.game_id] ||= { open: null, loading: false, used: 0 });
+      if (w.status === 'open' && new Date(w.closes_at).getTime() > now && (!g.open || w.closes_at > g.open.closes_at)) {
+        g.open = w;
+        g.openedBy = r.players[w.opened_by]?.nickname;
+      }
+      if (w.status === 'loading' && now - new Date(w.opened_at).getTime() < 20_000) g.loading = true;
+      if (w.opened_by === me?.id && w.status !== 'failed') g.used += 1;
+    }
+    for (const g of Object.values(m)) g.left = LIVE_RESETS - g.used;
+    return m;
+  }, [r.windows, r.players, me?.id, now]);
+  const [going, setGoing] = useState(null);
+  const goLive = async (gameId) => {
+    if (!seat || going) return;
+    setGoing(gameId);
+    try {
+      const res = await api.goLive(seat, gameId);
+      toast(`🔴 Live for 90 seconds. ${res.resets_left} reset${res.resets_left === 1 ? '' : 's'} left on this game.`, 'good');
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setGoing(null);
+    }
+  };
+  // Tell everyone else when someone opens a live window.
+  const lastLive = useRef(null);
+  useEffect(() => {
+    const e = r.events.find((x) => x.kind === 'live_open');
+    if (!e) return;
+    if (lastLive.current === null) {
+      lastLive.current = e.id; // don't replay history
+      return;
+    }
+    if (e.id === lastLive.current) return;
+    lastLive.current = e.id;
+    if (e.player_id !== me?.id) toast(e.message, 'good');
+  }, [r.events, me?.id, toast]);
 
   const place = async ({ mode, stake }) => {
     setPlacing(true);
@@ -206,13 +249,22 @@ export default function Room() {
   // Auto Calls: the host's phone asks the server to write and settle calls from ESPN.
   const autoOn = !!r.room?.auto_calls;
   const autoPending = Object.values(r.calls).some((c) => c.source === 'auto' && c.status === 'open');
+  const liveUnchecked = Object.values(r.legs).some((l) => l.live && l.status === 'pending' && !l.live_checked_at);
   useEffect(() => {
-    if (!isHost || !seat || !roomOpen || (!autoOn && !autoPending)) return undefined;
+    if (!isHost || !seat || !roomOpen || (!autoOn && !autoPending && !liveUnchecked)) return undefined;
     const ping = () => api.autoCalls(seat).catch(() => {});
     ping();
     const t = setInterval(ping, 15_000);
     return () => clearInterval(t);
-  }, [isHost, seat, roomOpen, autoOn, autoPending]);
+  }, [isHost, seat, roomOpen, autoOn, autoPending, liveUnchecked]);
+  const newestWindow = Object.values(r.windows)
+    .filter((w) => w.status === 'open' && new Date(w.closes_at).getTime() > Date.now() + 30_000)
+    .sort((a, b) => new Date(b.closes_at) - new Date(a.closes_at))[0]?.id;
+  useEffect(() => {
+    if (!isHost || !hasBots || !newestWindow || !seat) return undefined;
+    const t = setTimeout(() => api.botsTurn(seat, 'live').catch(() => {}), 1500);
+    return () => clearTimeout(t);
+  }, [newestWindow, isHost, hasBots, seat]);
 
   const shareInvite = async () => {
     const link = `${window.location.origin}/r/${r.room.code}`;
@@ -340,6 +392,9 @@ export default function Room() {
                 demo={demo}
                 syncing={syncing}
                 now={now}
+                live={liveByGame}
+                onGoLive={me && !closed && !frozen ? goLive : null}
+                going={going}
               />
               {openProps.length > 0 && (
                 <div className="specials">
@@ -401,6 +456,7 @@ export default function Room() {
             error={slipError}
             expanded={slipOpen}
             setExpanded={setSlipOpen}
+            liveOpen={(gameId) => !!liveByGame[gameId]?.open}
           />
           <ItemTray seat={seat} me={me} items={r.items} players={r.players} bets={r.bets} legsByBet={legsByBet} frozen={frozen} />
         </div>

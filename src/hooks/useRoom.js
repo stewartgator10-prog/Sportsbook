@@ -11,6 +11,7 @@ const TABLES = [
   ['bbc_items', 'items'],
   ['bbc_calls', 'calls'],
   ['bbc_call_answers', 'answers'],
+  ['bbc_live_windows', 'windows'],
 ];
 
 const keyOf = (table, row) => (table === 'answers' ? `${row.call_id}:${row.player_id}` : row.id);
@@ -18,7 +19,7 @@ const index = (table, rows) => Object.fromEntries((rows || []).map((r) => [keyOf
 
 const empty = {
   status: 'loading', room: null, players: {}, markets: {}, bets: {}, legs: {},
-  reactions: {}, items: {}, calls: {}, answers: {}, events: [],
+  reactions: {}, items: {}, calls: {}, answers: {}, windows: {}, events: [],
 };
 
 function reducer(s, a) {

@@ -10,8 +10,48 @@ export function fmtBucks(n) {
   return v.toLocaleString('en-US', { minimumFractionDigits: frac ? 2 : 0, maximumFractionDigits: 2 });
 }
 
+// Same rules as bbc_parlay_decimal in the database (keep them in step):
+// legs from one game form a same-game parlay. A team's moneyline + spread, or a player's
+// first TD + anytime TD, pay as the riskier of the pair (one implies the other); any other
+// extra same-game leg keeps 90% of the profit it adds. Games multiply together (SGP+).
+const PAIRS = [
+  ['h2h', 'spreads'],
+  ['player_td', 'player_first_td'],
+];
+const implies = (a, b) => a.selection === b.selection && a.market !== b.market && PAIRS.some((p) => p.includes(a.market) && p.includes(b.market));
+
 export function parlayDecimal(legs) {
-  return legs.reduce((acc, l) => acc * amToDec(l.price), 1);
+  const groups = {};
+  legs.forEach((l, i) => (groups[l.gameKey ?? l.game_id ?? `_${i}`] ||= []).push(l));
+  let total = 1;
+  for (const [key, list] of Object.entries(groups)) {
+    const used = new Set();
+    const decs = [];
+    list.forEach((a, i) => {
+      if (used.has(i)) return;
+      let d = amToDec(a.price);
+      list.forEach((b, j) => {
+        if (j <= i || used.has(j) || !implies(a, b)) return;
+        d = Math.max(d, amToDec(b.price));
+        used.add(j);
+      });
+      decs.push(d);
+    });
+    let prod = decs.reduce((x, d) => x * d, 1);
+    if (decs.length > 1 && !String(key).startsWith('m:')) prod = Math.max(Math.max(...decs), 1 + (prod - 1) * 0.9 ** (decs.length - 1));
+    total *= prod;
+  }
+  return Math.round(total * 1e6) / 1e6;
+}
+
+// "SGP" (all legs one game), "SGP+" (a same-game group plus other legs), or "Parlay".
+export function parlayKind(legs) {
+  if (legs.length < 2) return 'Single';
+  const counts = {};
+  for (const l of legs) counts[l.gameKey] = (counts[l.gameKey] || 0) + 1;
+  const keys = Object.keys(counts);
+  if (!keys.some((k) => counts[k] > 1)) return 'Parlay';
+  return keys.length === 1 ? 'SGP' : 'SGP+';
 }
 
 export function fmtKickoff(iso) {

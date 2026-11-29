@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { fmtAm, fmtBucks, REACTIONS } from '../lib/format.js';
+import { fmtAm, fmtBucks, parlayKind, REACTIONS } from '../lib/format.js';
 import { characterOf } from '../lib/characters.js';
 import { potentialPayout } from './ticket-math.js';
 
@@ -22,6 +22,8 @@ export default function Ticket({ bet, legs, owner, players, reactions = [], meId
   }, [bet.status]);
 
   const parlay = legs.length > 1;
+  const kind = parlayKind(legs.map((l) => ({ gameKey: l.market === 'prop' ? `m:${l.market_id}` : l.game_id || l.id })));
+  const anyLive = legs.some((l) => l.live);
   const stamp = bet.bad_beat ? 'BAD BEAT' : STAMP[bet.status];
   const jinxer = bet.jinxed_by ? players[bet.jinxed_by] : null;
   const counts = {};
@@ -38,7 +40,10 @@ export default function Ticket({ bet, legs, owner, players, reactions = [], meId
           <img src={`/avatars/${characterOf(owner?.avatar).key}-idle.webp`} alt="" width="22" height="22" />
           {owner?.nickname || 'Someone'}
         </span>
-        <span className="ticket-kind">{parlay ? `${legs.length}-leg parlay` : 'Single'}</span>
+        <span className="ticket-kind">
+          {anyLive && <span className="live-tag">LIVE</span>}
+          {parlay ? `${legs.length}-leg ${kind === 'Parlay' ? 'parlay' : kind}` : 'Single'}
+        </span>
       </header>
       <ul className="ticket-legs">
         {legs.map((l) => {
@@ -58,6 +63,8 @@ export default function Ticket({ bet, legs, owner, players, reactions = [], meId
                     </b>
                   )}
                 </span>
+                {l.live && l.live_note && l.status !== 'void' && <span className="leg-live">🔴 Bet live at {l.live_note}</span>}
+                {l.void_reason && <span className="leg-void">📉 Line moved: {l.void_reason} before this went in. Leg voided.</span>}
               </span>
               <span className="leg-odds">{fmtAm(l.american_odds)}</span>
               <span className="leg-mark" aria-label={l.status}>

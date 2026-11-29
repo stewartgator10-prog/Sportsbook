@@ -4,30 +4,14 @@
 import { adminClient, json } from '../lib/server.mjs';
 import { oddsKey } from '../lib/env.mjs';
 import { norm } from '../lib/espn.mjs';
-import { fetchEventById, fetchEventsInWindow, hasSgo, matchSgoEvent, parseTdProps } from '../lib/sgo.mjs';
+import { findSgoEvent, hasSgo, parseTdProps } from '../lib/sgo.mjs';
 
 const TTL_MS = 2 * 3600_000;
 const SPORTS = new Set(['americanfootball_nfl']);
 
 async function fromSgo(sb, game) {
   if (!hasSgo()) return null;
-  let event = game.sgo_event_id ? await fetchEventById(game.sgo_event_id) : null;
-  if (!event) {
-    // One request maps the whole kickoff slot; remember every match so later lookups cost 1.
-    const t = new Date(game.commence_time).getTime();
-    const events = await fetchEventsInWindow(game.sport_key, new Date(t - 45 * 60_000).toISOString(), new Date(t + 45 * 60_000).toISOString());
-    const { data: slot } = await sb
-      .from('bbc_games')
-      .select('id, home_team, away_team, commence_time')
-      .eq('sport_key', game.sport_key)
-      .gte('commence_time', new Date(t - 45 * 60_000).toISOString())
-      .lte('commence_time', new Date(t + 45 * 60_000).toISOString());
-    for (const g of slot || []) {
-      const m = matchSgoEvent(events, g);
-      if (m) await sb.from('bbc_games').update({ sgo_event_id: m.event.eventID }).eq('id', g.id);
-      if (g.id === game.id) event = m?.event || null;
-    }
-  }
+  const event = await findSgoEvent(sb, game);
   if (!event) return null;
   const props = parseTdProps(event, game);
   return props.anytime.length || props.first.length ? { ...props, source: 'sports_game_odds' } : null;

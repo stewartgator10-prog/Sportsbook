@@ -1,8 +1,9 @@
 // POST /api/calls { playerId, secret } → the host's phone pings this every ~15 s while
-// Auto Calls are on (or auto calls are waiting to settle). Writes and settles calls
-// for that room from ESPN's live data.
+// Auto Calls are on, auto calls are waiting to settle, or live bets are waiting on their
+// ESPN check. Writes and settles calls, and checks live legs, for that room.
 import { adminClient, json, publicClient } from '../lib/server.mjs';
 import { runRoomCalls } from '../lib/calls.mjs';
+import { runLiveChecks } from '../lib/live.mjs';
 
 export default async (req) => {
   if (req.method !== 'POST') return json({ error: 'Use POST.' }, 405);
@@ -20,7 +21,11 @@ export default async (req) => {
   const { data: room } = await sb.from('bbc_rooms').select('*').eq('id', me.room_id).single();
   await sb.from('bbc_rooms').update({ host_seen_at: new Date().toISOString() }).eq('id', room.id);
   try {
-    return json({ ok: true, ...(await runRoomCalls(sb, room)) });
+    const [calls, live] = await Promise.all([
+      runRoomCalls(sb, room),
+      runLiveChecks(sb, { roomId: room.id }),
+    ]);
+    return json({ ok: true, ...calls, live });
   } catch (e) {
     console.error(e);
     return json({ error: 'Could not run Auto Calls.' }, 500);

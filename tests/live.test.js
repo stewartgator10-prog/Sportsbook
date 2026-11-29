@@ -1,0 +1,41 @@
+// Live betting: the "line moved" check and live TD scorer filtering.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { readLive } from '../netlify/lib/calls.mjs';
+import { lineMover, moverReason, liveTdProps } from '../netlify/lib/live.mjs';
+
+const L = readLive(JSON.parse(fs.readFileSync(new URL('./fixtures/espn-nfl-live.json', import.meta.url))));
+const td = L.plays.find((p) => p.scoringPlay);
+const at = (ms) => new Date(new Date(td.wallclock).getTime() + ms).toISOString();
+
+test('a touchdown between the odds and the bet moves the line', () => {
+  const p = lineMover(L.plays, at(-60_000), at(20_000));
+  assert.equal(p?.id, td.id);
+  assert.equal(moverReason(p), 'a rushing touchdown');
+});
+
+test('odds priced after the touchdown are fine', () => {
+  assert.equal(lineMover(L.plays, at(10_000), at(40_000)), null);
+});
+
+test('a bet placed before the touchdown is fine', () => {
+  assert.equal(lineMover(L.plays, at(-90_000), at(-20_000)), null);
+});
+
+const sgo = JSON.parse(fs.readFileSync(new URL('./fixtures/sgo-nfl-bal-hou.json', import.meta.url)));
+const event = sgo.data?.[0] || sgo;
+const game = { home_team: 'Houston Texans', away_team: 'Baltimore Ravens' };
+
+test('live TD props drop players who already scored; First TD closes after any TD', () => {
+  const before = liveTdProps(event, game, { scoring: [] });
+  assert.ok(before.anytime.some((p) => p.name === 'Derrick Henry'));
+  assert.ok(before.first.length > 0);
+  const after = liveTdProps(event, game, { scoring: [{ type: 'Rushing Touchdown', text: 'Derrick Henry 3 Yd Rush (Tyler Loop Kick)' }] });
+  assert.ok(!after.anytime.some((p) => p.name === 'Derrick Henry'));
+  assert.ok(after.anytime.some((p) => p.name === 'Nico Collins'));
+  assert.equal(after.first.length, 0);
+  // a field goal doesn't close First TD
+  const fg = liveTdProps(event, game, { scoring: [{ type: 'Field Goal', text: 'Tyler Loop 40 Yd Field Goal' }] });
+  assert.ok(fg.first.length > 0);
+});

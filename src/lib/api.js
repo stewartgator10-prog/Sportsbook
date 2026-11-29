@@ -103,6 +103,16 @@ export const api = {
       p_calls: [{ question, options }], p_seconds: seconds, p_draft: false, p_source: 'host', p_game_id: gameId,
     }),
   setAutoCalls: (seat, on) => rpc('bbc_set_auto_calls', { p_player: seat.playerId, p_secret: seat.secret, p_on: on }),
+  goLive: (seat, gameId) =>
+    fetch('/api/live', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ playerId: seat.playerId, secret: seat.secret, gameId }),
+    }).then(async (r) => {
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error || 'Could not open live betting. Try again.');
+      return j;
+    }),
   autoCalls: (seat) =>
     fetch('/api/calls', {
       method: 'POST',

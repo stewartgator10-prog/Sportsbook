@@ -21,6 +21,7 @@ export function readLive(json) {
   const comp = json?.header?.competitions?.[0] || {};
   const st = comp.status || {};
   const teams = Object.fromEntries((comp.competitors || []).map((c) => [c.homeAway, c.team?.displayName]));
+  const scores = Object.fromEntries((comp.competitors || []).map((c) => [c.homeAway, c.score === undefined ? null : Number(c.score)]));
   const drives = json?.drives || {};
   const cur = drives.current;
   // While a drive is under way ESPN lists it in `previous` too (no result yet), so it is
@@ -64,6 +65,8 @@ export function readLive(json) {
     inBreak: /half|end of|end \d|delayed/i.test(detail) || st.type?.name === 'STATUS_HALFTIME',
     home: teams.home,
     away: teams.away,
+    homeScore: scores.home ?? null,
+    awayScore: scores.away ?? null,
     currentDrive: openId ? cur : null,
     drives: (drives.previous || []).filter((d) => String(d.id) !== openId),
     plays,
@@ -241,7 +244,7 @@ export function settle(call, key, L) {
 }
 
 // ───────────── per-room driver ─────────────
-async function ensureEspnId(sb, game) {
+export async function ensureEspnId(sb, game) {
   if (game.espn_event_id) return game.espn_event_id;
   const events = await fetchScoreboard(game.sport_key, etDate(game.commence_time));
   const ev = events && matchEvent(events, game);
