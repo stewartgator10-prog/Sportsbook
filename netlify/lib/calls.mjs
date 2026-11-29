@@ -260,7 +260,9 @@ export async function runRoomCalls(sb, room, { generate = true } = {}) {
         const L = game ? await live(game) : null;
         result = L ? settle(call, key, L) : null;
       }
-      const tooLong = call.kind === 'stat' ? key.checks > 2000 : key.checks > 60;
+      // Give up by time, not by check count: the host's phone and the cron both check.
+      const waited = Date.now() - new Date(call.closes_at).getTime();
+      const tooLong = waited > (call.kind === 'stat' ? 6 * 3600_000 : 30 * 60_000);
       if (result === null && tooLong) result = 'void';
       if (result === null) {
         await sb.from('bbc_call_keys').update({ checks: key.checks + 1 }).eq('call_id', call.id);
