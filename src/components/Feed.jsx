@@ -1,0 +1,68 @@
+import Ticket from './Ticket.jsx';
+import { timeAgo } from '../lib/format.js';
+import { ITEMS } from '../lib/items.js';
+import { characterOf } from '../lib/characters.js';
+
+// The live room feed: tickets as they're placed, item hits, Quick Calls, the Bookie.
+export default function Feed({ events, bets, legsByBet, players, reactionsByBet, meId, onReact, games, limit = 60 }) {
+  const shown = events.slice(0, limit);
+  if (!shown.length) return <p className="empty">Nothing yet. Place a ticket or throw something.</p>;
+  return (
+    <ol className="feed">
+      {shown.map((e) => {
+        const p = e.player_id ? players[e.player_id] : null;
+        if (e.kind === 'bet_placed' && e.bet_id && bets[e.bet_id]) {
+          const b = bets[e.bet_id];
+          return (
+            <li key={e.id} className="feed-ticket">
+              <Ticket
+                bet={b}
+                legs={legsByBet[b.id] || []}
+                owner={players[b.player_id]}
+                players={players}
+                reactions={reactionsByBet[b.id]}
+                meId={meId}
+                onReact={onReact}
+                games={games}
+                compact
+              />
+              <time className="feed-time">{timeAgo(e.created_at)}</time>
+            </li>
+          );
+        }
+        const pl = e.payload || {};
+        let cls = 'feed-line';
+        let icon = null;
+        if (e.kind === 'item_used') {
+          cls += ` feed-item item-${pl.item}${pl.blocked ? ' blocked' : ''}`;
+          icon = ITEMS[pl.item]?.emoji;
+        } else if (e.kind === 'item_drop') {
+          cls += ' feed-drop';
+        } else if (e.kind.startsWith('call_') || e.kind === 'calls_drafted') {
+          cls += ' feed-call';
+        } else if (e.kind === 'bet_settled') {
+          cls += ` feed-settle settle-${pl.bad_beat ? 'badbeat' : pl.status}`;
+        } else if (e.kind === 'props_added' || e.kind === 'bookie_error') {
+          cls += ' feed-bookie';
+          icon = '🎙️';
+        } else if (e.kind === 'room_closed') {
+          cls += ' feed-closed';
+          icon = '🏆';
+        }
+        return (
+          <li key={e.id} className={cls}>
+            {p && !icon ? (
+              <img className="feed-av" src={`/avatars/${characterOf(p.avatar).key}-${e.kind === 'bet_settled' && pl.status === 'lost' ? 'ouch' : e.kind === 'bet_settled' && pl.status === 'won' ? 'cheer' : 'idle'}.webp`} alt="" width="34" height="34" />
+            ) : (
+              <span className="feed-icon" aria-hidden="true">
+                {icon || '•'}
+              </span>
+            )}
+            <span className="feed-msg">{e.kind === 'item_used' ? e.message.replace(/^\S+\s/, '') : e.message}</span>
+            <time className="feed-time">{timeAgo(e.created_at)}</time>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

@@ -1,0 +1,354 @@
+import { useMemo, useState } from 'react';
+import { api } from '../lib/api.js';
+import { fmtAm } from '../lib/format.js';
+import { useToast } from './Toasts.jsx';
+
+function useAction() {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const run = async (fn, ok) => {
+    setBusy(true);
+    try {
+      const r = await fn();
+      if (ok) toast(ok, 'good');
+      return r;
+    } catch (e) {
+      toast(e.message, 'error');
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+  return [busy, run];
+}
+
+// Waits for the Bookie's reply event after a request.
+function useBookieWait(events, kinds) {
+  const [since, setSince] = useState(null);
+  const done = since && events.find((e) => kinds.includes(e.kind) && new Date(e.created_at).getTime() >= since - 2000);
+  const waiting = since && !done && Date.now() - since < 90_000;
+  return { waiting, start: () => setSince(Date.now()), lastError: done?.kind === 'bookie_error' ? done.message : null };
+}
+
+function QuickCallsHost({ seat, calls, answers, games, events }) {
+  const [busy, run] = useAction();
+  const [q, setQ] = useState('');
+  const [opts, setOpts] = useState(['', '']);
+  const [secs, setSecs] = useState(60);
+  const [situation, setSituation] = useState('');
+  const [gameId, setGameId] = useState('');
+  const bookie = useBookieWait(events, ['calls_drafted', 'bookie_error']);
+
+  const list = Object.values(calls).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  const open = list.filter((c) => c.status === 'open');
+  const drafts = list.filter((c) => c.status === 'draft');
+  const counts = (id) => Object.values(answers).filter((a) => a.call_id === id).length;
+  const live = Object.values(games).filter((g) => new Date(g.commence_time).getTime() < Date.now() + 3 * 3600_000 && !g.completed);
+
+  const presets = [
+    ['Next play?', ['Run', 'Pass']],
+    ['Does this drive end in points?', ['Touchdown', 'Field goal', 'No points']],
+    ['Next score?', ['Home', 'Away']],
+    ['Flag on this drive?', ['Yes', 'No']],
+  ];
+
+  const post = () =>
+    run(async () => {
+      await api.postCall(seat, q.trim(), opts.map((o) => o.trim()).filter(Boolean), secs);
+      setQ('');
+      setOpts(['', '']);
+    }, 'Quick Call is live ⚡');
+
+  return (
+    <section className="host-card">
+      <h3>⚡ Quick Calls</h3>
+      <p className="muted">Fast questions about the next few minutes of play. Free to answer, and right answers earn item boxes.</p>
+
+      {open.map((c) => (
+        <div key={c.id} className="host-open-call">
+          <p className="host-q">
+            <b>{c.question}</b> <span className="muted">{counts(c.id)} answered</span>
+          </p>
+          <div className="btn-row">
+            {c.options.map((o) => (
+              <button key={o.key} type="button" className="btn btn-good" disabled={busy} onClick={() => run(() => api.resolveCall(seat, c.id, o.key), `Called it: ${o.label}`)}>
+                {o.label} ✓
+              </button>
+            ))}
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => run(() => api.resolveCall(seat, c.id, null), 'Voided')}>
+              Void
+            </button>
+          </div>
+        </div>
+      ))}
+
+      <div className="presets">
+        {presets.map(([pq, po]) => (
+          <button key={pq} type="button" className="chip" onClick={() => { setQ(pq); setOpts(po); }}>
+            {pq}
+          </button>
+        ))}
+      </div>
+      <label className="field">
+        <span>Question</span>
+        <input value={q} maxLength={140} onChange={(e) => setQ(e.target.value)} placeholder="Will they go for it on 4th?" />
+      </label>
+      {opts.map((o, i) => (
+        <label className="field inline" key={i}>
+          <span>Answer {i + 1}</span>
+          <input value={o} maxLength={40} onChange={(e) => setOpts(opts.map((x, j) => (j === i ? e.target.value : x)))} />
+        </label>
+      ))}
+      <div className="btn-row">
+        {opts.length < 4 && (
+          <button type="button" className="btn btn-ghost" onClick={() => setOpts([...opts, ''])}>
+            Add answer
+          </button>
+        )}
+        <select value={secs} onChange={(e) => setSecs(Number(e.target.value))} aria-label="Answer window">
+          {[30, 60, 90, 120].map((s) => (
+            <option key={s} value={s}>
+              {s} seconds
+            </option>
+          ))}
+        </select>
+        <button type="button" className="btn btn-go" disabled={busy || q.trim().length < 3 || opts.filter((o) => o.trim()).length < 2} onClick={post}>
+          Launch call
+        </button>
+      </div>
+
+      <div className="bookie-box">
+        <h4>🎙️ Ask the Bookie</h4>
+        <p className="muted">Describe what's on TV and Claude writes three calls for you to launch.</p>
+        <select value={gameId} onChange={(e) => setGameId(e.target.value)} aria-label="Game">
+          <option value="">Any game</option>
+          {live.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.away_team} @ {g.home_team}
+            </option>
+          ))}
+        </select>
+        <textarea rows={2} maxLength={300} value={situation} onChange={(e) => setSituation(e.target.value)} placeholder="Chiefs ball, 3rd and 6 at midfield, 2 minutes left in the half" />
+        <button
+          type="button"
+          className="btn btn-bookie"
+          disabled={bookie.waiting}
+          onClick={() => run(async () => { await api.askBookie(seat, { mode: 'calls', gameId: gameId || null, situation }); bookie.start(); })}
+        >
+          {bookie.waiting ? 'The Bookie is writing…' : 'Write me 3 calls'}
+        </button>
+        {bookie.lastError && <p className="error">{bookie.lastError}</p>}
+      </div>
+
+      {drafts.length > 0 && (
+        <ul className="drafts">
+          {drafts.map((c) => (
+            <li key={c.id}>
+              <span>
+                <b>{c.question}</b>
+                <span className="muted"> {c.options.map((o) => o.label).join(' / ')}</span>
+              </span>
+              <span className="btn-row">
+                <button type="button" className="btn btn-go" disabled={busy} onClick={() => run(() => api.launchCall(seat, c.id, secs), 'Quick Call is live ⚡')}>
+                  Launch
+                </button>
+                <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => run(() => api.discardCall(seat, c.id))}>
+                  Toss
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function PropsHost({ seat, markets, games, events }) {
+  const [busy, run] = useAction();
+  const [gameId, setGameId] = useState('');
+  const [vibe, setVibe] = useState('');
+  const [title, setTitle] = useState('');
+  const [opts, setOpts] = useState([{ label: 'Yes', price: '+150' }, { label: 'No', price: '-180' }]);
+  const bookie = useBookieWait(events, ['props_added', 'bookie_error']);
+  const upcoming = Object.values(games)
+    .filter((g) => new Date(g.commence_time).getTime() > Date.now())
+    .sort((a, b) => new Date(a.commence_time) - new Date(b.commence_time))
+    .slice(0, 40);
+  const active = Object.values(markets).filter((m) => m.status === 'open' || m.status === 'locked');
+
+  const addCustom = () =>
+    run(async () => {
+      await api.addProps(seat, gameId || null, [{ title: title.trim(), options: opts.map((o) => ({ label: o.label.trim(), price: Number(String(o.price).replace('+', '')) })) }]);
+      setTitle('');
+    }, 'Prop posted');
+
+  return (
+    <section className="host-card">
+      <h3>🎲 Props</h3>
+      <label className="field">
+        <span>For</span>
+        <select value={gameId} onChange={(e) => setGameId(e.target.value)}>
+          <option value="">Room specials (about tonight)</option>
+          {upcoming.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.away_team} @ {g.home_team}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="bookie-box">
+        <h4>🎙️ Ask the Bookie</h4>
+        <textarea rows={2} maxLength={240} value={vibe} onChange={(e) => setVibe(e.target.value)} placeholder="Optional: who's here, inside jokes. “Dave always falls asleep by halftime.”" />
+        <button
+          type="button"
+          className="btn btn-bookie"
+          disabled={bookie.waiting}
+          onClick={() => run(async () => { await api.askBookie(seat, { mode: 'props', gameId: gameId || null, vibe }); bookie.start(); })}
+        >
+          {bookie.waiting ? 'The Bookie is writing…' : 'Write props'}
+        </button>
+        {bookie.lastError && <p className="error">{bookie.lastError}</p>}
+      </div>
+
+      <details className="custom-prop">
+        <summary>Write your own prop</summary>
+        <label className="field">
+          <span>Question</span>
+          <input value={title} maxLength={140} onChange={(e) => setTitle(e.target.value)} placeholder="Will Dave fall asleep before halftime?" />
+        </label>
+        {opts.map((o, i) => (
+          <div className="field-row" key={i}>
+            <input aria-label={`Option ${i + 1}`} value={o.label} maxLength={60} onChange={(e) => setOpts(opts.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+            <input aria-label={`Odds for option ${i + 1}`} className="odds-input" value={o.price} onChange={(e) => setOpts(opts.map((x, j) => (j === i ? { ...x, price: e.target.value } : x)))} />
+          </div>
+        ))}
+        <div className="btn-row">
+          {opts.length < 4 && (
+            <button type="button" className="btn btn-ghost" onClick={() => setOpts([...opts, { label: '', price: '+200' }])}>
+              Add option
+            </button>
+          )}
+          <button type="button" className="btn btn-go" disabled={busy || title.trim().length < 3} onClick={addCustom}>
+            Post prop
+          </button>
+        </div>
+      </details>
+
+      {active.length > 0 && (
+        <>
+          <h4>Settle props</h4>
+          <ul className="settle-list">
+            {active.map((m) => (
+              <li key={m.id}>
+                <p className="host-q">
+                  <b>{m.title}</b> {m.status === 'locked' && <span className="muted">(locked)</span>}
+                </p>
+                <div className="btn-row">
+                  {m.options.map((o) => (
+                    <button key={o.key} type="button" className="btn btn-good" disabled={busy} onClick={() => run(() => api.settleProp(seat, m.id, o.key), `Settled: ${o.label}`)}>
+                      {o.label} {fmtAm(o.price)} ✓
+                    </button>
+                  ))}
+                  {m.status === 'open' && (
+                    <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => run(() => api.lockProp(seat, m.id), 'Locked')}>
+                      Lock
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => run(() => api.settleProp(seat, m.id, null), 'Voided')}>
+                    Void
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
+function GradeHost({ seat, legs, bets, players, games }) {
+  const [busy, run] = useAction();
+  const pending = useMemo(
+    () =>
+      Object.values(legs).filter(
+        (l) => l.status === 'pending' && l.market !== 'prop' && bets[l.bet_id]?.status === 'pending' && games[l.game_id] && new Date(games[l.game_id].commence_time).getTime() < Date.now(),
+      ),
+    [legs, bets, games],
+  );
+  if (!pending.length) return null;
+  return (
+    <section className="host-card">
+      <h3>🧮 Grade picks by hand</h3>
+      <p className="muted">Scores settle picks automatically. Use this only if a game's final never comes through.</p>
+      <ul className="settle-list">
+        {pending.map((l) => (
+          <li key={l.id}>
+            <p className="host-q">
+              <b>{players[bets[l.bet_id].player_id]?.nickname}</b>: {l.label} <span className="muted">({l.event_label})</span>
+            </p>
+            <div className="btn-row">
+              {['won', 'lost', 'push', 'void'].map((s) => (
+                <button key={s} type="button" className={`btn ${s === 'won' ? 'btn-good' : 'btn-ghost'}`} disabled={busy} onClick={() => run(() => api.gradeLeg(seat, l.id, s), `Graded ${s}`)}>
+                  {s[0].toUpperCase() + s.slice(1)}
+                </button>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export default function HostPanel({ seat, room, calls, answers, markets, games, events, legs, bets, players }) {
+  const [busy, run] = useAction();
+  const toast = useToast();
+  const link = `${window.location.origin}/r/${room.code}`;
+  return (
+    <div className="host">
+      <section className="host-card invite">
+        <h3>📣 Invite</h3>
+        <p className="code-big">{room.code}</p>
+        <div className="btn-row">
+          <button
+            type="button"
+            className="btn btn-go"
+            onClick={async () => {
+              try {
+                if (navigator.share) await navigator.share({ title: 'Bad Beat Club', text: `Join my room ${room.code}`, url: link });
+                else {
+                  await navigator.clipboard.writeText(link);
+                  toast('Link copied', 'good');
+                }
+              } catch {
+                /* share cancelled */
+              }
+            }}
+          >
+            Share link
+          </button>
+          <a className="btn btn-ghost" href={`/r/${room.code}/tv`} target="_blank" rel="noreferrer">
+            Open TV mode
+          </a>
+        </div>
+      </section>
+      <QuickCallsHost seat={seat} calls={calls} answers={answers} games={games} events={events} />
+      <PropsHost seat={seat} markets={markets} games={games} events={events} />
+      <GradeHost seat={seat} legs={legs} bets={bets} players={players} games={games} />
+      <section className="host-card danger">
+        <h3>🏁 End the night</h3>
+        <p className="muted">Open tickets are refunded and the biggest bankroll is crowned. This can't be undone.</p>
+        <button
+          type="button"
+          className="btn btn-danger"
+          disabled={busy}
+          onClick={() => window.confirm('End the night and crown the winner?') && run(() => api.closeRoom(seat), 'Book closed 🏆')}
+        >
+          Close the book
+        </button>
+      </section>
+    </div>
+  );
+}

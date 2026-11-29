@@ -1,0 +1,23 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import Home from './pages/Home.jsx';
+import Room from './pages/Room.jsx';
+import TV from './pages/TV.jsx';
+import { ToastProvider } from './components/Toasts.jsx';
+import './styles.css';
+
+createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    <ToastProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/r/:code" element={<Room />} />
+          <Route path="/r/:code/tv" element={<TV />} />
+          <Route path="*" element={<Home />} />
+        </Routes>
+      </BrowserRouter>
+    </ToastProvider>
+  </React.StrictMode>,
+);

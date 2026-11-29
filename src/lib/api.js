@@ -1,0 +1,114 @@
+import { supabase } from './supabase.js';
+
+// ── Seats: which player you are in each room, kept on this device ──
+const SEATS_KEY = 'bbc:seats';
+
+function readSeats() {
+  try {
+    return JSON.parse(localStorage.getItem(SEATS_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+export function getSeat(code) {
+  return readSeats()[code?.toUpperCase()] || null;
+}
+
+export function saveSeat(code, seat) {
+  try {
+    const all = readSeats();
+    all[code.toUpperCase()] = seat;
+    localStorage.setItem(SEATS_KEY, JSON.stringify(all));
+  } catch {
+    /* storage unavailable: seat lasts for this tab only */
+  }
+}
+
+export function forgetSeat(code) {
+  try {
+    const all = readSeats();
+    delete all[code.toUpperCase()];
+    localStorage.setItem(SEATS_KEY, JSON.stringify(all));
+  } catch {
+    /* ignore */
+  }
+}
+
+// ── RPC wrappers ──
+async function rpc(fn, args) {
+  const { data, error } = await supabase.rpc(fn, args);
+  if (error) throw new Error(error.message || 'Something went wrong. Try again.');
+  return data;
+}
+
+export const api = {
+  createRoom: ({ roomName, nickname, avatar, sports, startingBank }) =>
+    rpc('bbc_create_room', {
+      p_room_name: roomName,
+      p_nickname: nickname,
+      p_avatar: avatar,
+      p_sports: sports,
+      p_starting_bank: startingBank,
+    }),
+  joinRoom: ({ code, nickname, avatar }) =>
+    rpc('bbc_join_room', { p_code: code, p_nickname: nickname, p_avatar: avatar }),
+  placeBet: (seat, stake, legs) =>
+    rpc('bbc_place_bet', {
+      p_player: seat.playerId,
+      p_secret: seat.secret,
+      p_stake: stake,
+      p_legs: legs.map((l) =>
+        l.type === 'prop'
+          ? { type: 'prop', market_id: l.market_id, option: l.option, price: l.price }
+          : { type: 'game', game_id: l.game_id, market: l.market, selection: l.selection, point: l.point ?? null, price: l.price },
+      ),
+    }),
+  react: (seat, betId, emoji) =>
+    rpc('bbc_react', { p_player: seat.playerId, p_secret: seat.secret, p_bet: betId, p_emoji: emoji }),
+  addProps: (seat, gameId, props) =>
+    rpc('bbc_add_props', { p_player: seat.playerId, p_secret: seat.secret, p_game_id: gameId, p_props: props, p_source: 'host' }),
+  lockProp: (seat, marketId) =>
+    rpc('bbc_lock_prop', { p_player: seat.playerId, p_secret: seat.secret, p_market: marketId }),
+  settleProp: (seat, marketId, option) =>
+    rpc('bbc_settle_prop', { p_player: seat.playerId, p_secret: seat.secret, p_market: marketId, p_option: option }),
+  gradeLeg: (seat, legId, status) =>
+    rpc('bbc_host_grade_leg', { p_player: seat.playerId, p_secret: seat.secret, p_leg: legId, p_status: status }),
+  closeRoom: (seat) => rpc('bbc_close_room', { p_player: seat.playerId, p_secret: seat.secret }),
+
+  useItem: (seat, itemId, { targetPlayer = null, targetBet = null } = {}) =>
+    rpc('bbc_use_item', {
+      p_player: seat.playerId, p_secret: seat.secret, p_item: itemId,
+      p_target_player: targetPlayer, p_target_bet: targetBet,
+    }),
+  postCall: (seat, question, options, seconds) =>
+    rpc('bbc_post_calls', {
+      p_player: seat.playerId, p_secret: seat.secret,
+      p_calls: [{ question, options }], p_seconds: seconds, p_draft: false, p_source: 'host',
+    }),
+  launchCall: (seat, callId, seconds) =>
+    rpc('bbc_launch_call', { p_player: seat.playerId, p_secret: seat.secret, p_call: callId, p_seconds: seconds }),
+  discardCall: (seat, callId) =>
+    rpc('bbc_discard_call', { p_player: seat.playerId, p_secret: seat.secret, p_call: callId }),
+  answerCall: (seat, callId, option) =>
+    rpc('bbc_answer_call', { p_player: seat.playerId, p_secret: seat.secret, p_call: callId, p_option: option }),
+  resolveCall: (seat, callId, option) =>
+    rpc('bbc_resolve_call', { p_player: seat.playerId, p_secret: seat.secret, p_call: callId, p_option: option }),
+
+  // mode: "props" (needs gameId or null for room specials) | "calls" (situation text)
+  async askBookie(seat, { mode = 'props', gameId = null, vibe = '', situation = '' }) {
+    const res = await fetch('/.netlify/functions/bookie-background', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ playerId: seat.playerId, secret: seat.secret, mode, gameId, vibe, situation }),
+    });
+    if (!res.ok && res.status !== 202) throw new Error('The Bookie could not be reached. Try again.');
+  },
+  syncOdds: (sports) =>
+    fetch('/api/odds', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sports }),
+    }).then((r) => (r.ok ? r.json() : null)),
+  syncScores: () => fetch('/api/scores', { method: 'POST' }).then((r) => (r.ok ? r.json() : null)),
+};

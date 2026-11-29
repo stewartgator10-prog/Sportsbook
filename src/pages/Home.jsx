@@ -1,0 +1,141 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { api, saveSeat } from '../lib/api.js';
+import { SPORTS } from '../lib/sports.js';
+import { CHARACTERS, preloadSprites } from '../lib/characters.js';
+import CharacterPicker from '../components/CharacterPicker.jsx';
+import { useToast } from '../components/Toasts.jsx';
+
+function HostForm() {
+  const nav = useNavigate();
+  const toast = useToast();
+  const [roomName, setRoomName] = useState('Game Night');
+  const [nickname, setNickname] = useState('');
+  const [avatar, setAvatar] = useState('goat');
+  const [sports, setSports] = useState(['americanfootball_nfl', 'americanfootball_ncaaf', 'basketball_nba']);
+  const [bank, setBank] = useState(1000);
+  const [busy, setBusy] = useState(false);
+  const toggle = (k) => setSports((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const r = await api.createRoom({ roomName, nickname, avatar, sports, startingBank: bank });
+      saveSeat(r.code, { playerId: r.player_id, secret: r.secret });
+      nav(`/r/${r.code}`);
+    } catch (err) {
+      toast(err.message, 'error');
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="panel" onSubmit={submit}>
+      <h2>Host a room</h2>
+      <label className="field">
+        <span>Room name</span>
+        <input value={roomName} maxLength={60} onChange={(e) => setRoomName(e.target.value)} />
+      </label>
+      <label className="field">
+        <span>Your nickname</span>
+        <input value={nickname} maxLength={20} onChange={(e) => setNickname(e.target.value)} required />
+      </label>
+      <CharacterPicker value={avatar} onChange={setAvatar} />
+      <fieldset className="field">
+        <legend>Sports on the board</legend>
+        <div className="chip-row wrap">
+          {SPORTS.map((s) => (
+            <button type="button" key={s.key} className={`chip ${sports.includes(s.key) ? 'on' : ''}`} aria-pressed={sports.includes(s.key)} onClick={() => toggle(s.key)}>
+              {s.short}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className="field">
+        <legend>Starting Bucks</legend>
+        <div className="chip-row">
+          {[500, 1000, 5000, 10000].map((b) => (
+            <button type="button" key={b} className={`chip ${bank === b ? 'on' : ''}`} aria-pressed={bank === b} onClick={() => setBank(b)}>
+              {b.toLocaleString()}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <button className="btn btn-go big" disabled={busy || !nickname.trim() || !sports.length}>
+        {busy ? 'Opening…' : 'Open the room'}
+      </button>
+    </form>
+  );
+}
+
+function JoinForm() {
+  const nav = useNavigate();
+  const [code, setCode] = useState('');
+  return (
+    <form className="panel join-quick" onSubmit={(e) => { e.preventDefault(); nav(`/r/${code.trim().toUpperCase()}`); }}>
+      <h2>Join a room</h2>
+      <label className="field">
+        <span>Room code</span>
+        <input
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/[^a-z0-9]/gi, '').slice(0, 5).toUpperCase())}
+          placeholder="K7QXM"
+          className="code-input"
+          autoCapitalize="characters"
+          autoComplete="off"
+        />
+      </label>
+      <button className="btn btn-go big" disabled={code.length !== 5}>
+        Find my friends
+      </button>
+    </form>
+  );
+}
+
+export default function Home() {
+  useEffect(() => preloadSprites(), []);
+  return (
+    <div className="home">
+      <header className="hero">
+        <h1 className="wordmark">Bad Beat Club</h1>
+        <p className="hero-sub">
+          The party game for watching sports with friends. Real games, fake money, and a pocketful of items to throw at each other.
+        </p>
+        <div className="starting-line" aria-label="The cast">
+          {CHARACTERS.map((c, i) => (
+            <img key={c.key} src={`/avatars/${c.key}-idle.webp`} alt={`${c.name} the ${c.species}`} width="120" height="120" style={{ '--i': i }} />
+          ))}
+        </div>
+      </header>
+
+      <main className="home-forms">
+        <HostForm />
+        <div className="home-side">
+          <JoinForm />
+          <section className="panel how">
+            <h2>How a night works</h2>
+            <ol>
+              <li>
+                <b>Open a room</b> and share the code. Everyone picks a character and gets the same stack of Bucks.
+              </li>
+              <li>
+                <b>Bet, call and throw.</b> Back real games, answer 60-second Quick Calls, and fire Blue Shells and bananas at whoever is winning.
+              </li>
+              <li>
+                <b>Crown the winner.</b> The biggest bankroll when the host closes the book takes the night.
+              </li>
+            </ol>
+            <p className="fine">Play money only. No deposits, no cash-outs, no prizes.</p>
+          </section>
+        </div>
+      </main>
+
+      <footer className="site-foot">
+        Built by{' '}
+        <a href="https://techboxsolution.com/" target="_blank" rel="noreferrer">
+          TechBox Solutions
+        </a>
+        , custom tools for small businesses.
+      </footer>
+    </div>
+  );
+}

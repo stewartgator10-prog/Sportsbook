@@ -1,0 +1,336 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { useRoom } from '../hooks/useRoom.js';
+import { useGames } from '../hooks/useGames.js';
+import { useNow } from '../hooks/useNow.js';
+import { usePresence } from '../hooks/usePresence.js';
+import { useMoods } from '../hooks/useMoods.js';
+import { useMedia } from '../hooks/useMedia.js';
+import { api, getSeat, saveSeat, forgetSeat } from '../lib/api.js';
+import { fmtBucks } from '../lib/format.js';
+import { CHARACTERS } from '../lib/characters.js';
+import Track from '../components/Track.jsx';
+import Board, { PropCard } from '../components/Board.jsx';
+import BetSlip from '../components/BetSlip.jsx';
+import Ticket from '../components/Ticket.jsx';
+import Feed from '../components/Feed.jsx';
+import ItemTray from '../components/ItemTray.jsx';
+import QuickCall from '../components/QuickCall.jsx';
+import HostPanel from '../components/HostPanel.jsx';
+import HitFlash from '../components/HitFlash.jsx';
+import Podium from '../components/Podium.jsx';
+import Avatar from '../components/Avatar.jsx';
+import CharacterPicker from '../components/CharacterPicker.jsx';
+import { useToast } from '../components/Toasts.jsx';
+
+function JoinRoom({ room, players, onJoined }) {
+  const toast = useToast();
+  const taken = players.map((p) => p.avatar);
+  const [nickname, setNickname] = useState('');
+  const [avatar, setAvatar] = useState(() => CHARACTERS.find((c) => !taken.includes(c.key))?.key || 'goat');
+  const [busy, setBusy] = useState(false);
+  const join = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const r = await api.joinRoom({ code: room.code, nickname, avatar });
+      onJoined({ playerId: r.player_id, secret: r.secret });
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <main className="join-page">
+      <form className="panel join" onSubmit={join}>
+        <p className="kicker">You're invited to</p>
+        <h1 className="join-title">{room.name}</h1>
+        <p className="muted">
+          {players.length} {players.length === 1 ? 'player' : 'players'} in the room. Everyone starts with {fmtBucks(room.starting_bank)} Bucks.
+        </p>
+        <label className="field">
+          <span>Your nickname</span>
+          <input value={nickname} maxLength={20} onChange={(e) => setNickname(e.target.value)} autoFocus required />
+        </label>
+        <CharacterPicker value={avatar} onChange={setAvatar} taken={taken} />
+        <button className="btn btn-go big" disabled={busy || !nickname.trim()}>
+          {busy ? 'Joining…' : 'Pull up a stool'}
+        </button>
+      </form>
+    </main>
+  );
+}
+
+export default function Room() {
+  const { code } = useParams();
+  const toast = useToast();
+  const [seat, setSeat] = useState(() => getSeat(code));
+  const r = useRoom(code);
+  const now = useNow(1000);
+  const wide = useMedia('(min-width: 1000px)');
+  const players = Object.values(r.players);
+  const me = seat ? r.players[seat.playerId] : null;
+  const isHost = !!me?.is_host;
+  const online = usePresence(r.room?.id, me?.id);
+  const { moods, projectiles, clearShot } = useMoods(r.events);
+
+  // Derived indexes
+  const legsByBet = useMemo(() => {
+    const m = {};
+    for (const l of Object.values(r.legs)) (m[l.bet_id] ||= []).push(l);
+    return m;
+  }, [r.legs]);
+  const reactionsByBet = useMemo(() => {
+    const m = {};
+    for (const x of Object.values(r.reactions)) (m[x.bet_id] ||= []).push(x);
+    return m;
+  }, [r.reactions]);
+  const pendingByPlayer = useMemo(() => {
+    const m = {};
+    for (const b of Object.values(r.bets)) if (b.status === 'pending') m[b.player_id] = (m[b.player_id] || 0) + Number(b.stake);
+    return m;
+  }, [r.bets]);
+  const ticketGameIds = useMemo(() => Object.values(r.legs).map((l) => l.game_id).filter(Boolean), [r.legs]);
+  const { games, demo, syncing } = useGames(r.room?.sports, ticketGameIds);
+
+  // Nudge settlement while bets ride on games that should be finishing.
+  useEffect(() => {
+    const needs = () =>
+      Object.values(r.legs).some((l) => {
+        const g = games[l.game_id];
+        return l.status === 'pending' && g && !g.completed && new Date(g.commence_time).getTime() < Date.now() - 45 * 60_000;
+      });
+    const ping = () => needs() && api.syncScores().catch(() => {});
+    ping();
+    const t = setInterval(ping, 3 * 60_000);
+    return () => clearInterval(t);
+  }, [r.legs, games]);
+
+  // ── Slip ──
+  const [slip, setSlip] = useState([]);
+  const [slipOpen, setSlipOpen] = useState(false);
+  const [placing, setPlacing] = useState(false);
+  const [slipError, setSlipError] = useState(null);
+  const selected = useMemo(() => new Set(slip.map((l) => l.key)), [slip]);
+  const onPick = useCallback((leg) => {
+    setSlipError(null);
+    setSlip((s) => {
+      if (s.some((l) => l.key === leg.key)) return s.filter((l) => l.key !== leg.key);
+      const next = s.filter((l) => l.group !== leg.group);
+      return next.length >= 10 ? next : [...next, leg];
+    });
+  }, []);
+  const frozen = me?.frozen_until && new Date(me.frozen_until).getTime() > now;
+
+  const place = async ({ mode, stake }) => {
+    setPlacing(true);
+    setSlipError(null);
+    try {
+      if (mode === 'singles') {
+        for (const l of slip) await api.placeBet(seat, stake, [l]);
+      } else {
+        await api.placeBet(seat, stake, slip);
+      }
+      toast(mode === 'singles' ? `${slip.length} tickets in 🎟️` : 'Ticket in 🎟️', 'good');
+      setSlip([]);
+      setSlipOpen(false);
+    } catch (e) {
+      setSlipError(e.message);
+    } finally {
+      setPlacing(false);
+    }
+  };
+
+  const react = async (betId, emoji) => {
+    if (!seat || !me) return;
+    try {
+      await api.react(seat, betId, emoji);
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  };
+
+  // A seat saved on this device that no longer exists in the room (checked once, on first load).
+  const [seatChecked, setSeatChecked] = useState(false);
+  useEffect(() => {
+    if (seatChecked || r.status !== 'ready') return;
+    setSeatChecked(true);
+    if (seat && !r.players[seat.playerId]) {
+      forgetSeat(code);
+      setSeat(null);
+    }
+  }, [r.status, r.players, seat, seatChecked, code]);
+
+  const [tab, setTab] = useState('track');
+  const mainTab = wide && tab === 'track' ? 'board' : tab;
+
+  // ── States before the room is playable ──
+  if (r.status === 'loading') return <main className="center-page"><div className="loader" aria-label="Loading room" /></main>;
+  if (r.status === 'notfound')
+    return (
+      <main className="center-page">
+        <div className="panel">
+          <h1>No room called {code.toUpperCase()}</h1>
+          <p className="muted">Check the code with your host, or start your own room.</p>
+          <Link className="btn btn-go" to="/">Back to the lobby</Link>
+        </div>
+      </main>
+    );
+  if (!me && r.room.status === 'open')
+    return <JoinRoom room={r.room} players={players} onJoined={(s) => { saveSeat(code, s); setSeat(s); setSeatChecked(true); r.reload(); }} />;
+
+  const closed = r.room.status === 'closed';
+  const myTickets = Object.values(r.bets)
+    .filter((b) => b.player_id === me?.id)
+    .sort((a, b) => (b.status === 'pending') - (a.status === 'pending') || new Date(b.created_at) - new Date(a.created_at));
+  const openProps = Object.values(r.markets).filter((m) => m.status === 'open' && m.game_id && games[m.game_id]);
+
+  const trackPanel = (
+    <div className="track-panel">
+      <Track
+        players={players}
+        room={r.room}
+        online={online}
+        moods={moods}
+        projectiles={projectiles}
+        clearShot={clearShot}
+        meId={me?.id}
+        pending={pendingByPlayer}
+      />
+      <h2 className="section-title">Live feed</h2>
+      <Feed
+        events={r.events}
+        bets={r.bets}
+        legsByBet={legsByBet}
+        players={r.players}
+        reactionsByBet={reactionsByBet}
+        meId={me?.id}
+        onReact={me ? react : null}
+        games={games}
+      />
+    </div>
+  );
+
+  return (
+    <div className={`room ${wide ? 'wide' : ''} ${frozen ? 'is-frozen' : ''}`}>
+      <header className="room-bar">
+        <Link to="/" className="wordmark small" aria-label="Bad Beat Club home">
+          Bad Beat Club
+        </Link>
+        <span className="room-name">
+          {r.room.name} <span className="room-code">{r.room.code}</span>
+        </span>
+        {me && (
+          <span className="me">
+            <Avatar avatar={me.avatar} size={40} frozen={frozen} shielded={me.shielded} onFire={me.streak >= 3} react={moods[me.id]} />
+            <span className="me-bank">
+              <b>{fmtBucks(me.bankroll)}</b>
+              <small>Bucks{me.streak > 0 ? `, ${me.streak} streak 🔥` : ''}</small>
+            </span>
+          </span>
+        )}
+      </header>
+
+      {closed && <Podium players={players} room={r.room} />}
+
+      <div className="room-body">
+        <main className="room-main">
+          {mainTab === 'track' && trackPanel}
+          {mainTab === 'board' && (
+            <>
+              <Board
+                sports={r.room.sports}
+                games={games}
+                markets={r.markets}
+                selected={selected}
+                onPick={closed ? () => {} : onPick}
+                demo={demo}
+                syncing={syncing}
+                now={now}
+              />
+              {openProps.length > 0 && (
+                <div className="specials">
+                  <h2 className="section-title">Game props</h2>
+                  {openProps.map((m) => (
+                    <PropCard key={m.id} market={m} game={games[m.game_id]} selected={selected} onPick={onPick} now={now} />
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+          {mainTab === 'tickets' && (
+            <section className="tickets">
+              {myTickets.length === 0 && <p className="empty">No tickets yet. Pick a line on the Board.</p>}
+              {myTickets.map((b) => (
+                <Ticket
+                  key={b.id}
+                  bet={b}
+                  legs={legsByBet[b.id] || []}
+                  owner={me}
+                  players={r.players}
+                  reactions={reactionsByBet[b.id]}
+                  meId={me?.id}
+                  onReact={react}
+                  games={games}
+                />
+              ))}
+            </section>
+          )}
+          {mainTab === 'host' && isHost && !closed && (
+            <HostPanel
+              seat={seat}
+              room={r.room}
+              calls={r.calls}
+              answers={r.answers}
+              markets={r.markets}
+              games={games}
+              events={r.events}
+              legs={r.legs}
+              bets={r.bets}
+              players={r.players}
+            />
+          )}
+        </main>
+        {wide && <aside className="room-aside">{trackPanel}</aside>}
+      </div>
+
+      {me && !closed && (
+        <div className="dock">
+          <QuickCall seat={seat} me={me} calls={r.calls} answers={r.answers} now={now} frozen={frozen} />
+          <BetSlip
+            legs={slip}
+            bankroll={me.bankroll}
+            frozen={frozen}
+            onRemove={(k) => setSlip((s) => s.filter((l) => l.key !== k))}
+            onClear={() => setSlip([])}
+            onPlace={place}
+            busy={placing}
+            error={slipError}
+            expanded={slipOpen}
+            setExpanded={setSlipOpen}
+          />
+          <ItemTray seat={seat} me={me} items={r.items} players={r.players} bets={r.bets} legsByBet={legsByBet} frozen={frozen} />
+        </div>
+      )}
+
+      <nav className="tabs" aria-label="Room sections">
+        {[
+          ['track', '🏁', 'Track'],
+          ['board', '🎟️', 'Board'],
+          ['tickets', '🧾', 'My tickets'],
+          ...(isHost && !closed ? [['host', '🎛️', 'Host']] : []),
+        ]
+          .filter(([k]) => !(wide && k === 'track'))
+          .map(([k, icon, label]) => (
+            <button key={k} type="button" className={`tab ${mainTab === k ? 'on' : ''}`} onClick={() => setTab(k)} aria-current={mainTab === k ? 'page' : undefined}>
+              <span aria-hidden="true">{icon}</span>
+              {label}
+            </button>
+          ))}
+      </nav>
+
+      {me && <HitFlash react={moods[me.id]} frozenUntil={me.frozen_until} now={now} />}
+    </div>
+  );
+}

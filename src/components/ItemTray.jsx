@@ -1,0 +1,193 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Sheet from './Sheet.jsx';
+import Avatar from './Avatar.jsx';
+import { ITEMS, ITEM_KEYS } from '../lib/items.js';
+import { fmtBucks } from '../lib/format.js';
+import { api } from '../lib/api.js';
+import { useToast } from './Toasts.jsx';
+
+function ticketLabel(bet, legs) {
+  const l = legs[bet.id] || [];
+  if (l.length === 1) return l[0].label;
+  return `${l.length}-leg parlay (${l.map((x) => x.label).join(', ')})`;
+}
+
+// Three Mario Kart style item slots. New items spin like a roulette before landing.
+export default function ItemTray({ seat, me, items, players, bets, legsByBet, frozen }) {
+  const toast = useToast();
+  const held = useMemo(
+    () => Object.values(items).filter((i) => i.player_id === me.id && i.status === 'held').sort((a, b) => new Date(a.created_at) - new Date(b.created_at)),
+    [items, me.id],
+  );
+  const known = useRef(null);
+  const [spinning, setSpinning] = useState({});
+  useEffect(() => {
+    if (known.current === null) {
+      known.current = new Set(held.map((i) => i.id));
+      return;
+    }
+    const fresh = held.filter((i) => !known.current.has(i.id));
+    fresh.forEach((i) => known.current.add(i.id));
+    if (fresh.length) {
+      setSpinning((s) => ({ ...s, ...Object.fromEntries(fresh.map((i) => [i.id, true])) }));
+      setTimeout(() => {
+        setSpinning((s) => {
+          const n = { ...s };
+          fresh.forEach((i) => delete n[i.id]);
+          return n;
+        });
+        fresh.forEach((i) => toast(`You got ${ITEMS[i.item].emoji} ${ITEMS[i.item].name}!`, 'item'));
+      }, 1500);
+    }
+  }, [held, toast]);
+
+  const [using, setUsing] = useState(null);
+  const [target, setTarget] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const item = using ? ITEMS[using.item] : null;
+
+  const myOpen = Object.values(bets).filter((b) => b.player_id === me.id && b.status === 'pending');
+  const theirOpen = Object.values(bets).filter((b) => b.player_id !== me.id && b.status === 'pending' && !b.jinxed_by);
+  const others = Object.values(players).filter((p) => p.id !== me.id);
+  const leader = [...others].sort((a, b) => b.bankroll - a.bankroll || new Date(a.created_at) - new Date(b.created_at))[0];
+
+  const open = (it) => {
+    if (spinning[it.id]) return;
+    setUsing(it);
+    setTarget(null);
+  };
+  const close = () => setUsing(null);
+
+  const needs = item?.target;
+  const ready =
+    needs === 'none' || (needs === 'leader' && leader) || ((needs === 'own-ticket' || needs === 'other-ticket' || needs === 'player') && target);
+
+  const fire = async () => {
+    setBusy(true);
+    try {
+      const res = await api.useItem(seat, using.id, {
+        targetPlayer: needs === 'player' ? target : null,
+        targetBet: needs === 'own-ticket' || needs === 'other-ticket' ? target : null,
+      });
+      toast(res.message, res.blocked ? 'warn' : 'item', 4200);
+      close();
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className={`item-tray ${frozen ? 'frozen' : ''}`} aria-label="Your items">
+        {[0, 1, 2].map((i) => {
+          const it = held[i];
+          if (!it)
+            return (
+              <span key={i} className="slot empty" aria-label="Empty item slot">
+                ?
+              </span>
+            );
+          const meta = ITEMS[it.item];
+          return (
+            <button
+              key={it.id}
+              type="button"
+              className={`slot ${spinning[it.id] ? 'spinning' : 'ready'}`}
+              style={{ '--item': meta.color }}
+              onClick={() => open(it)}
+              aria-label={spinning[it.id] ? 'Item box opening' : `Use ${meta.name}`}
+            >
+              {spinning[it.id] ? (
+                <span className="roulette" aria-hidden="true">
+                  {[...ITEM_KEYS, ...ITEM_KEYS].map((k, n) => (
+                    <i key={n}>{ITEMS[k].emoji}</i>
+                  ))}
+                </span>
+              ) : (
+                <span className="slot-emoji">{meta.emoji}</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <Sheet open={!!using} onClose={close} title={item ? `${item.emoji} ${item.name}` : ''} tone="item">
+        {item && (
+          <div className="use-item" style={{ '--item': item.color }}>
+            <p className="use-blurb">{item.blurb}</p>
+
+            {needs === 'own-ticket' &&
+              (myOpen.length ? (
+                <ul className="pick-list">
+                  {myOpen.map((b) => (
+                    <li key={b.id}>
+                      <button type="button" className={`pick ${target === b.id ? 'on' : ''}`} onClick={() => setTarget(b.id)}>
+                        <span>{ticketLabel(b, legsByBet)}</span>
+                        <b>{fmtBucks(b.stake)}</b>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="muted">You need an open ticket first. Place a bet, then come back.</p>
+              ))}
+
+            {needs === 'other-ticket' &&
+              (theirOpen.length ? (
+                <ul className="pick-list">
+                  {theirOpen.map((b) => (
+                    <li key={b.id}>
+                      <button type="button" className={`pick ${target === b.id ? 'on' : ''}`} onClick={() => setTarget(b.id)}>
+                        <Avatar avatar={players[b.player_id]?.avatar} size={36} />
+                        <span>
+                          <b>{players[b.player_id]?.nickname}</b> {ticketLabel(b, legsByBet)}
+                        </span>
+                        <b>{fmtBucks(b.stake)}</b>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="muted">Nobody has an open ticket to jinx right now.</p>
+              ))}
+
+            {needs === 'player' &&
+              (others.length ? (
+                <ul className="pick-grid">
+                  {others.map((p) => (
+                    <li key={p.id}>
+                      <button type="button" className={`pick-player ${target === p.id ? 'on' : ''}`} onClick={() => setTarget(p.id)}>
+                        <Avatar avatar={p.avatar} size={56} shielded={p.shielded} />
+                        <span>{p.nickname}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="muted">Nobody else is here yet.</p>
+              ))}
+
+            {needs === 'leader' &&
+              (leader ? (
+                <div className="shell-target">
+                  <Avatar avatar={leader.avatar} size={72} shielded={leader.shielded} />
+                  <p>
+                    Locked on <b>{leader.nickname}</b>, sitting at {fmtBucks(leader.bankroll)}.{' '}
+                    {leader.shielded ? 'Heads up: they have a shield.' : `That's −${fmtBucks(Math.round(leader.bankroll * 10) / 100)}.`}
+                  </p>
+                </div>
+              ) : (
+                <p className="muted">Nobody to hit yet.</p>
+              ))}
+
+            <button type="button" className="btn btn-item big" disabled={!ready || busy} onClick={fire}>
+              {busy ? 'Throwing…' : item.verb}
+            </button>
+          </div>
+        )}
+      </Sheet>
+    </>
+  );
+}
