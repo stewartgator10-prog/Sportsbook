@@ -103,6 +103,7 @@ export const api = {
       p_calls: [{ question, options }], p_seconds: seconds, p_draft: false, p_source: 'host', p_game_id: gameId,
     }),
   setAutoCalls: (seat, on) => rpc('bbc_set_auto_calls', { p_player: seat.playerId, p_secret: seat.secret, p_on: on }),
+  chat: (seat, message) => rpc('bbc_chat', { p_player: seat.playerId, p_secret: seat.secret, p_message: message }),
   goLive: (seat, gameId) =>
     fetch('/api/live', {
       method: 'POST',

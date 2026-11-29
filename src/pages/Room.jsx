@@ -15,6 +15,7 @@ import Board, { PropCard } from '../components/Board.jsx';
 import BetSlip from '../components/BetSlip.jsx';
 import Ticket from '../components/Ticket.jsx';
 import Feed from '../components/Feed.jsx';
+import ChatBox from '../components/ChatBox.jsx';
 import ItemTray from '../components/ItemTray.jsx';
 import QuickCall, { KIND } from '../components/QuickCall.jsx';
 import HostPanel from '../components/HostPanel.jsx';
@@ -257,6 +258,26 @@ export default function Room() {
     const t = setInterval(ping, 15_000);
     return () => clearInterval(t);
   }, [isHost, seat, roomOpen, autoOn, autoPending, liveUnchecked]);
+  const newestHumanChat = r.events.find((e) => e.kind === 'chat')?.id;
+  const newestChat = r.events.find((e) => e.kind === 'chat' || e.kind === 'bot_chat')?.id;
+  const seenChat = useRef(null);
+  const [unreadChat, setUnreadChat] = useState(0);
+  useEffect(() => {
+    if (!newestChat) return;
+    if (seenChat.current === null || mainTab === 'track' || wide) {
+      seenChat.current = newestChat;
+      setUnreadChat(0);
+      return;
+    }
+    if (newestChat !== seenChat.current) {
+      setUnreadChat(r.events.filter((e) => (e.kind === 'chat' || e.kind === 'bot_chat') && e.id > seenChat.current && e.player_id !== me?.id).length);
+    }
+  }, [newestChat, mainTab, wide, r.events, me?.id]);
+  useEffect(() => {
+    if (!isHost || !hasBots || !newestHumanChat || !seat) return undefined;
+    const t = setTimeout(() => api.botsTurn(seat).catch(() => {}), 2500);
+    return () => clearTimeout(t);
+  }, [newestHumanChat, isHost, hasBots, seat]);
   const newestWindow = Object.values(r.windows)
     .filter((w) => w.status === 'open' && new Date(w.closes_at).getTime() > Date.now() + 30_000)
     .sort((a, b) => new Date(b.closes_at) - new Date(a.closes_at))[0]?.id;
@@ -342,6 +363,7 @@ export default function Room() {
         );
       })()}
       <h2 className="section-title">Live feed</h2>
+      {me && <ChatBox seat={seat} />}
       <Feed
         events={r.events}
         bets={r.bets}
@@ -474,6 +496,7 @@ export default function Room() {
             <button key={k} type="button" className={`tab ${mainTab === k ? 'on' : ''}`} onClick={() => setTab(k)} aria-current={mainTab === k ? 'page' : undefined}>
               <span aria-hidden="true">{icon}</span>
               {label}
+              {k === 'track' && unreadChat > 0 && <span className="tab-dot" aria-label={`${unreadChat} new messages`}>{unreadChat}</span>}
             </button>
           ))}
       </nav>

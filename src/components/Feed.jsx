@@ -33,12 +33,17 @@ export default function Feed({ events, bets, legsByBet, players, reactionsByBet,
         const pl = e.payload || {};
         let cls = 'feed-line';
         let icon = null;
-        if (e.kind === 'bot_chat' && p) {
+        if ((e.kind === 'bot_chat' || e.kind === 'chat') && p) {
+          const mine = e.player_id === meId;
           return (
-            <li key={e.id} className="feed-chat">
-              <img className="feed-av" src={`/avatars/${characterOf(p.avatar).key}-cheer.webp`} alt="" width="34" height="34" />
+            <li key={e.id} className={`feed-chat ${mine ? 'mine' : ''}`}>
+              <img className="feed-av" src={`/avatars/${characterOf(p.avatar).key}-${e.kind === 'bot_chat' ? 'cheer' : 'idle'}.webp`} alt="" width="34" height="34" />
               <span className="chat-bubble">
-                <b>{p.nickname} 🤖</b> {e.message}
+                <b>
+                  {mine ? 'You' : p.nickname}
+                  {e.kind === 'bot_chat' ? ' 🤖' : ''}
+                </b>{' '}
+                {e.message}
               </span>
               <time className="feed-time">{timeAgo(e.created_at)}</time>
             </li>

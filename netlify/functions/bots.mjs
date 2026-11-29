@@ -21,7 +21,7 @@ async function loadState(sb, room) {
       sb.from('bbc_items').select('id, item, golden, player_id, created_at').eq('room_id', room.id).eq('status', 'held').order('created_at'),
       sb.from('bbc_bets').select('id, player_id, stake, jinxed_by, created_at').eq('room_id', room.id).eq('status', 'pending').order('created_at', { ascending: false }).limit(60),
       sb.from('bbc_bet_legs').select('bet_id, label').eq('room_id', room.id).eq('status', 'pending'),
-      sb.from('bbc_events').select('message').eq('room_id', room.id).order('id', { ascending: false }).limit(8),
+      sb.from('bbc_events').select('kind, player_id, message').eq('room_id', room.id).order('id', { ascending: false }).limit(10),
     ]);
   // Games in progress with a live window open right now: bots can bet those too.
   const { data: wins } = await sb
@@ -63,7 +63,9 @@ async function loadState(sb, room) {
       .slice(0, 8)
       .map((b) => ({ id: b.id, player_id: b.player_id, owner: byId[b.player_id]?.nickname, jinxed: !!b.jinxed_by, summary: `${(legsByBet[b.id] || []).map((l) => l.label).join(' + ')} for ${b.stake}` })),
     ownTickets,
-    recent: (events || []).map((e) => e.message),
+    recent: (events || []).map((e) =>
+      e.kind === 'chat' || e.kind === 'bot_chat' ? `${byId[e.player_id]?.nickname || 'Someone'} said: "${e.message}"` : e.message,
+    ),
   };
 }
 

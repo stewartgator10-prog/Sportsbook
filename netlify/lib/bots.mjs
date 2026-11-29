@@ -95,7 +95,7 @@ Each turn, decide what each bot does (0 to 2 actions per bot):
 - use_item: use items the bot holds, sensibly. Blue Shell (shell) hits the leader automatically, so use it when the bot is not in 1st. Freeze needs a player nickname. Jinx needs another player's open ticket ref (T#). Boost, Mulligan and Swap need the bot's own open ticket ref (O#). Shield needs nothing.
 - GOLDEN items are stronger versions (double Boost profit, 50% Jinx, 6-minute Freeze, 20% Blue Shell that ignores Shields, 2-hit Shield, full-refund Mulligan): save them for big moments.
 - react: put an emoji on another player's ticket (T#), mostly the humans'.
-- chat: one short trash-talk line in the bot's voice, under 90 characters, PG and playful, about the game or the table. At most 2 chat lines across all bots per turn.
+- chat: one short trash-talk line in the bot's voice, under 90 characters, PG and playful, about the game or the table. If a person just said something in the feed, one bot should usually answer them by name. At most 2 chat lines across all bots per turn.
 
 Only use refs that appear in the menus. Fill unused fields with "" or 0 or [].`;
 
