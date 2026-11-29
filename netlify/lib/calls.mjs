@@ -303,9 +303,11 @@ export async function runRoomCalls(sb, room, { generate = true } = {}) {
   const { data: legs } = await sb.from('bbc_bet_legs').select('game_id').eq('room_id', room.id).eq('status', 'pending');
   const riding = new Set((legs || []).map((l) => l.game_id));
   const ordered = shuffle(games).sort((a, b) => riding.has(b.id) - riding.has(a.id));
+  out.tried = [];
   for (const g of ordered.slice(0, 3)) {
     try {
       const L = await live(g);
+      out.tried.push(L ? `${nick(g.away_team)}@${nick(g.home_team)} ${L.state} ${L.detail} t=${L.elapsed.toFixed(1)} drive=${!!L.currentDrive} stat=${statCalls(L).length} recap=${recapCalls(L).length}` : `${nick(g.away_team)}@${nick(g.home_team)} no data`);
       if (!L || L.state !== 'in') continue;
       const c = writeCall(L, g);
       if (!c) continue;
