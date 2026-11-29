@@ -92,10 +92,10 @@ export const api = {
       body: JSON.stringify({ gameId }),
     }).then((r) => r.json()),
 
-  useItem: (seat, itemId, { targetPlayer = null, targetBet = null } = {}) =>
+  useItem: (seat, itemId, { targetPlayer = null, targetBet = null, otherBet = null } = {}) =>
     rpc('bbc_use_item', {
       p_player: seat.playerId, p_secret: seat.secret, p_item: itemId,
-      p_target_player: targetPlayer, p_target_bet: targetBet,
+      p_target_player: targetPlayer, p_target_bet: targetBet, p_other_bet: otherBet,
     }),
   postCall: (seat, question, options, seconds, gameId = null) =>
     rpc('bbc_post_calls', {

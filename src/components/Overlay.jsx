@@ -10,7 +10,7 @@ function Banner({ hl, players }) {
   const from = hl.from ? players[hl.from] : null;
   const to = hl.to ? players[hl.to] : null;
   return (
-    <div key={hl.id} className={`ov-banner ov-${hl.kind} ${hl.item ? `ov-item-${hl.item}` : ''}`} role="status" aria-live="polite">
+    <div key={hl.id} className={`ov-banner ov-${hl.kind} ${hl.item ? `ov-item-${hl.item}` : ''} ${hl.golden ? 'ov-golden' : ''}`} role="status" aria-live="polite">
       <div className="ov-actors" aria-hidden="true">
         {from && <Avatar avatar={from.avatar} size={84} react={{ mood: hl.kind === 'block' ? 'ouch' : 'cheer' }} />}
         <span className="ov-emoji">{hl.emoji}</span>
@@ -53,6 +53,7 @@ export default function Overlay({ room, players, online, moods, highlight, layou
                 asleep={!p.is_bot && !online.has(p.id)}
                 frozen={p.frozen_until && new Date(p.frozen_until).getTime() > now}
                 shielded={p.shielded}
+                shieldCharges={p.shield_charges}
                 onFire={p.streak >= 3}
                 react={moods[p.id]}
               />

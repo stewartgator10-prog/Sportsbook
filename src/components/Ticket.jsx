@@ -69,9 +69,13 @@ export default function Ticket({ bet, legs, owner, players, reactions = [], meId
       </ul>
       {(bet.boosted || bet.mulligan || jinxer) && (
         <div className="ticket-mods">
-          {bet.boosted && <span className="mod mod-boost">🍄 Boosted +50%</span>}
-          {bet.mulligan && <span className="mod mod-mulligan">☂️ Mulligan</span>}
-          {jinxer && <span className="mod mod-jinx">🍌 Jinxed by {jinxer.nickname}</span>}
+          {bet.boosted && <span className={`mod mod-boost ${bet.boost_golden ? 'mod-gold' : ''}`}>{bet.boost_golden ? '🌟 Golden Boost +100%' : '🍄 Boosted +50%'}</span>}
+          {bet.mulligan && <span className={`mod mod-mulligan ${bet.mulligan_golden ? 'mod-gold' : ''}`}>{bet.mulligan_golden ? '🌟 Golden Mulligan, full refund' : '☂️ Mulligan'}</span>}
+          {jinxer && (
+            <span className={`mod mod-jinx ${bet.jinx_golden ? 'mod-gold' : ''}`}>
+              {bet.jinx_golden ? '🌟 Golden Jinx (50%)' : '🍌 Jinxed'} by {jinxer.nickname}
+            </span>
+          )}
         </div>
       )}
       <footer className="ticket-foot">

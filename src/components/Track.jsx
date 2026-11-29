@@ -60,6 +60,7 @@ export default function Track({ players, room, online, moods, projectiles, clear
                   asleep={asleep}
                   frozen={frozen}
                   shielded={p.shielded}
+                  shieldCharges={p.shield_charges}
                   onFire={p.streak >= 3}
                   react={moods[p.id]}
                 />
@@ -95,7 +96,7 @@ export default function Track({ players, room, online, moods, projectiles, clear
         return (
           <span
             key={s.id}
-            className={`projectile ${s.blocked ? 'blocked' : ''}`}
+            className={`projectile ${s.blocked ? 'blocked' : ''} ${s.golden ? 'golden' : ''}`}
             style={{ '--x0': `${a.x}px`, '--y0': `${a.y}px`, '--x1': `${b.x}px`, '--y1': `${b.y}px` }}
             onAnimationEnd={() => clearShot(s.id)}
             aria-hidden="true"

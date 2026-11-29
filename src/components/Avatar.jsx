@@ -2,7 +2,7 @@ import { spriteUrl, characterOf } from '../lib/characters.js';
 
 // A character sprite plus its live state: asleep, frozen, shielded, on fire, and
 // whatever just happened to it (mood + fx from useMoods).
-export default function Avatar({ avatar, size = 64, asleep = false, frozen = false, shielded = false, onFire = false, react }) {
+export default function Avatar({ avatar, size = 64, asleep = false, frozen = false, shielded = false, shieldCharges = 1, onFire = false, react }) {
   const mood = asleep ? 'sleep' : react?.mood || 'idle';
   const fx = asleep ? null : react?.fx;
   const ch = characterOf(avatar);
@@ -14,7 +14,7 @@ export default function Avatar({ avatar, size = 64, asleep = false, frozen = fal
       aria-label={`${ch.name} the ${ch.species}${asleep ? ', asleep' : ''}${frozen ? ', frozen' : ''}`}
     >
       {onFire && !asleep && <span className="av-fire" aria-hidden="true" />}
-      {shielded && <span className="av-shield" aria-hidden="true" />}
+      {shielded && <span className={`av-shield ${shieldCharges > 1 ? 'double' : ''}`} aria-hidden="true" />}
       <img src={spriteUrl(avatar, mood)} alt="" draggable="false" width={size} height={size} />
       {frozen && <span className="av-ice" aria-hidden="true" />}
       {asleep && (

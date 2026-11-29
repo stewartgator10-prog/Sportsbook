@@ -18,7 +18,7 @@ async function loadState(sb, room) {
       sb.from('bbc_markets').select('id, title, options, locks_at').eq('room_id', room.id).eq('status', 'open'),
       sb.from('bbc_calls').select('id, question, options, closes_at').eq('room_id', room.id).eq('status', 'open').gt('closes_at', new Date(Date.now() + 4000).toISOString()),
       sb.from('bbc_call_answers').select('call_id, player_id').eq('room_id', room.id),
-      sb.from('bbc_items').select('id, item, player_id, created_at').eq('room_id', room.id).eq('status', 'held').order('created_at'),
+      sb.from('bbc_items').select('id, item, golden, player_id, created_at').eq('room_id', room.id).eq('status', 'held').order('created_at'),
       sb.from('bbc_bets').select('id, player_id, stake, jinxed_by, created_at').eq('room_id', room.id).eq('status', 'pending').order('created_at', { ascending: false }).limit(60),
       sb.from('bbc_bet_legs').select('bet_id, label').eq('room_id', room.id).eq('status', 'pending'),
       sb.from('bbc_events').select('message').eq('room_id', room.id).order('id', { ascending: false }).limit(8),

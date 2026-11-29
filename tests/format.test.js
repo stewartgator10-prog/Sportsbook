@@ -16,8 +16,9 @@ test('parlay pricing matches the server (+130, +200, +100 → +1280)', () => {
   assert.equal(round2(50 * d), 690);
 });
 
-test('boost adds 50% to profit, not stake', () => {
+test('boost adds 50% to profit, golden boost 100%, never the stake', () => {
   assert.equal(potentialPayout({ stake: 100, potential_payout: 200, boosted: true }), 250);
+  assert.equal(potentialPayout({ stake: 100, potential_payout: 200, boosted: true, boost_golden: true }), 300);
   assert.equal(potentialPayout({ stake: 100, potential_payout: 200, boosted: false }), 200);
 });
 

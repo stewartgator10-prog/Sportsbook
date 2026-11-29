@@ -37,4 +37,17 @@ export const ITEMS = {
   },
 };
 
+// What the golden version of each item does (from a Golden box: 5 right calls in a row).
+export const GOLDEN = {
+  boost: { blurb: 'Pick one of your open tickets. If it hits, profit is doubled (+100%).', verb: 'Golden boost it' },
+  jinx: { blurb: "Stick it on a friend's open ticket. If it hits, you skim 50% of their profit.", verb: 'Throw the golden banana' },
+  freeze: { blurb: "Freeze a friend for 6 minutes. They can't bet or answer Quick Calls.", verb: 'Deep freeze them' },
+  shell: { blurb: 'Hits whoever is in 1st (besides you) for 20% of their bankroll, straight through any Shield.', verb: 'Launch the golden shell' },
+  shield: { blurb: 'Blocks the next 2 items anyone throws at you.', verb: 'Raise the golden shield' },
+  mulligan: { blurb: 'Pick one of your open tickets. If it loses, you get your whole stake back.', verb: 'Cover it in gold' },
+  swap: { blurb: "Trade one of your open tickets for a friend's ticket that you choose.", verb: 'Make the swap' },
+};
+
+export const itemTitle = (item, golden) => (golden ? `🌟 Golden ${ITEMS[item].name}` : `${ITEMS[item].emoji} ${ITEMS[item].name}`);
+
 export const ITEM_KEYS = Object.keys(ITEMS);

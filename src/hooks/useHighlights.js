@@ -11,6 +11,7 @@ export function toHighlight(e) {
       id: e.id,
       kind: p.blocked ? 'block' : 'hit',
       item: p.item,
+      golden: !!p.golden,
       emoji: p.blocked ? '🛡️' : ITEMS[p.item].emoji,
       from: p.actor_id,
       to: p.target_id,

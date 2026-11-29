@@ -89,6 +89,7 @@ Each turn, decide what each bot does (0 to 2 actions per bot):
 - bet: pick 1 to 4 leg refs from the board menu (at most one leg per game; G1.* refs share a game). Stakes must fit the bot's bankroll and style. Bots do not bet every turn; about half the time is right, less if they already have several open tickets.
 - answer_call: every bot that hasn't answered an open Quick Call should answer it, guessing in character.
 - use_item: use items the bot holds, sensibly. Blue Shell (shell) hits the leader automatically, so use it when the bot is not in 1st. Freeze needs a player nickname. Jinx needs another player's open ticket ref (T#). Boost, Mulligan and Swap need the bot's own open ticket ref (O#). Shield needs nothing.
+- GOLDEN items are stronger versions (double Boost profit, 50% Jinx, 6-minute Freeze, 20% Blue Shell that ignores Shields, 2-hit Shield, full-refund Mulligan): save them for big moments.
 - react: put an emoji on another player's ticket (T#), mostly the humans'.
 - chat: one short trash-talk line in the bot's voice, under 90 characters, PG and playful, about the game or the table. At most 2 chat lines across all bots per turn.
 
@@ -97,7 +98,7 @@ Only use refs that appear in the menus. Fill unused fields with "" or 0 or [].`;
 export async function decideActions(state, menu) {
   const bots = state.bots
     .map((b) => {
-      const items = b.items.map((it, i) => `I${i + 1}=${it.item}`).join(', ') || 'none';
+      const items = b.items.map((it, i) => `I${i + 1}=${it.golden ? 'GOLDEN ' : ''}${it.item}`).join(', ') || 'none';
       const own = state.ownTickets[b.id] || [];
       const ownTxt = own.map((t) => `${t.ref} ${t.summary}`).join('; ') || 'none';
       const answered = state.calls.filter((c) => c.answeredBy.includes(b.id)).length === state.calls.length;

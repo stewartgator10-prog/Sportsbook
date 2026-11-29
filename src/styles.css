@@ -942,3 +942,28 @@ body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--gr
 .calls-riding { list-style: none; padding: 0; margin: 0 0 6px; display: grid; gap: 6px; }
 .calls-riding li { display: grid; gap: 2px; background: var(--grape-2); border: 2px solid var(--ink); border-radius: 12px; padding: 8px 10px; font-size: 0.88rem; }
 .calls-riding small { color: var(--muted); }
+
+/* ───────── golden items ───────── */
+.slot.golden {
+  background: radial-gradient(circle at 35% 30%, #fff6c2, #ffd23f 45%, #e29b00);
+  border-color: #6b4300; animation: gold-glow 1.4s ease-in-out infinite;
+}
+.slot.golden::after {
+  content: '🌟'; position: absolute; top: -4px; right: -4px; font-size: 0.8rem; filter: drop-shadow(0 1px 0 var(--ink));
+}
+.slot.golden::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.75) 50%, transparent 65%) -150% 0 / 250% 100% no-repeat;
+  animation: shine 2.4s ease-in-out infinite;
+}
+.use-item.golden .use-blurb { background: rgba(255, 210, 63, 0.12); border: 2px solid var(--gold); border-radius: 12px; padding: 10px 12px; }
+.pick-step { font-size: 1rem; margin: 10px 0 6px; color: var(--gold); }
+.mod-gold { background: linear-gradient(90deg, #ffe58a, #ffc21a) !important; }
+.av-shield.double { box-shadow: 0 0 16px var(--shield), inset 0 0 16px rgba(94, 242, 196, 0.45), 0 0 0 5px rgba(255, 210, 63, 0.85); }
+.projectile.golden { filter: drop-shadow(0 0 10px #ffd23f) drop-shadow(0 3px 0 var(--ink)); font-size: 48px; }
+.ov-golden { background: radial-gradient(circle at 20% 50%, #fff3b0, #ffc21a 60%) !important; color: var(--ink) !important; }
+.ov-golden .ov-text { text-shadow: none !important; }
+.hit-golden { --hit: rgba(255, 210, 63, 0.8) !important; }
+@keyframes gold-glow { 0%, 100% { box-shadow: var(--lift), 0 0 8px 1px #ffd23f; } 50% { box-shadow: var(--lift), 0 0 22px 5px #ffd23f; } }
+@keyframes shine { 0% { background-position: -150% 0; } 60%, 100% { background-position: 150% 0; } }
+.pick > .avatar { flex: none; }

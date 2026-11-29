@@ -6,7 +6,7 @@ export default function HitFlash({ react, frozenUntil, now }) {
   const [flash, setFlash] = useState(null);
   useEffect(() => {
     if (!react || react.mood !== 'ouch' || !ITEMS[react.fx]) return undefined;
-    setFlash({ fx: react.fx, key: react.until });
+    setFlash({ fx: react.fx, golden: !!react.golden, key: react.until });
     const t = setTimeout(() => setFlash(null), 1600);
     if (navigator.vibrate) {
       try {
@@ -39,9 +39,12 @@ export default function HitFlash({ react, frozenUntil, now }) {
   return (
     <>
       {flash && (
-        <div key={flash.key} className={`hit-flash hit-${flash.fx}`} aria-live="assertive">
+        <div key={flash.key} className={`hit-flash hit-${flash.fx} ${flash.golden ? 'hit-golden' : ''}`} aria-live="assertive">
           <span className="hit-emoji">{ITEMS[flash.fx].emoji}</span>
-          <span className="hit-text">{copy[flash.fx] || 'Hit!'}</span>
+          <span className="hit-text">
+            {flash.golden ? '🌟 Golden ' : ''}
+            {copy[flash.fx] || 'Hit!'}
+          </span>
         </div>
       )}
       {frozenLeft > 0 && (

@@ -27,8 +27,8 @@ export function useMoods(events, win = window) {
       const p = e.payload || {};
       if (e.kind === 'item_used') {
         if (p.target_id && p.target_id !== p.actor_id) {
-          shots.push({ id: `${e.id}`, item: p.item, from: p.actor_id, to: p.target_id, blocked: p.blocked });
-          next[p.target_id] = { mood: p.blocked ? 'idle' : 'ouch', fx: p.blocked ? 'block' : p.item, until };
+          shots.push({ id: `${e.id}`, item: p.item, golden: !!p.golden, from: p.actor_id, to: p.target_id, blocked: p.blocked });
+          next[p.target_id] = { mood: p.blocked ? 'idle' : 'ouch', fx: p.blocked ? 'block' : p.item, golden: !!p.golden, until };
           next[p.actor_id] = { mood: p.blocked ? 'ouch' : 'cheer', fx: p.blocked ? 'denied' : 'throw', until };
         } else {
           next[p.actor_id] = { mood: 'cheer', fx: p.item, until };
