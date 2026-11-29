@@ -153,7 +153,9 @@ function statCalls(L, sport = 'americanfootball_nfl') {
 }
 
 // Pick a kind that fits the moment, then build it. Returns null if nothing fits.
-export function writeCall(L, game) {
+// `avoid`: questions this game already had recently, so recaps and stats don't repeat.
+export function writeCall(L, game, avoid = new Set()) {
+  const fresh = (list) => list.filter((c) => !avoid.has(c.question));
   const live = L.state === 'in' && !L.inBreak;
   const kinds = [];
   if (live && L.currentDrive?.team?.displayName) kinds.push('snap', 'snap', 'drive');
@@ -169,11 +171,11 @@ export function writeCall(L, game) {
       return { kind, question: `How does this ${team} drive end?`, options: ['Touchdown', 'Field goal', 'Punt', 'Something else'], resolver: { type: 'drive', drive_id: L.currentDrive.id }, answer: null };
     }
     if (kind === 'recap') {
-      const c = pick(recapCalls(L));
+      const c = pick(fresh(recapCalls(L)));
       if (c) return { kind, question: c.question, options: c.options, resolver: { type: 'recap' }, answer: String(c.answer) };
     }
     if (kind === 'stat') {
-      const c = pick(statCalls(L, game?.sport_key));
+      const c = pick(fresh(statCalls(L, game?.sport_key)));
       if (c) return { kind, question: c.question, options: c.options, resolver: c.resolver, answer: null };
     }
   }
@@ -286,7 +288,8 @@ export async function runRoomCalls(sb, room, { generate = true } = {}) {
         continue;
       }
       const option = result === 'void' || result < 0 ? null : call.options[result]?.key ?? null;
-      await sb.rpc('bbc_auto_finish_call', { p_call: call.id, p_option: option });
+      const { error } = await sb.rpc('bbc_auto_finish_call', { p_call: call.id, p_option: option });
+      if (error) throw new Error(error.message);
       out.resolved.push(`${call.question} → ${option ? call.options[result].label : 'void'}`);
     } catch (e) {
       out.errors.push(`settle ${call.id}: ${e.message}`);
@@ -319,19 +322,29 @@ export async function runRoomCalls(sb, room, { generate = true } = {}) {
   if (!games?.length) return out;
   const { data: legs } = await sb.from('bbc_bet_legs').select('game_id').eq('room_id', room.id).eq('status', 'pending');
   const riding = new Set((legs || []).map((l) => l.game_id));
-  const ordered = shuffle(games).sort((a, b) => riding.has(b.id) - riding.has(a.id));
+  // Spread calls across games: games the table has bets on first, then the ones
+  // that have had the fewest calls lately. Remember recent questions per game.
+  const { data: recent } = await sb
+    .from('bbc_calls')
+    .select('game_id, question')
+    .eq('room_id', room.id)
+    .gte('created_at', new Date(Date.now() - 30 * 60_000).toISOString());
+  const seen = {};
+  for (const c of recent || []) (seen[c.game_id] ||= new Set()).add(c.question);
+  const ordered = shuffle(games).sort((a, b) => riding.has(b.id) - riding.has(a.id) || (seen[a.id]?.size || 0) - (seen[b.id]?.size || 0));
   out.tried = [];
   for (const g of ordered.slice(0, 3)) {
     try {
       const L = await live(g);
       out.tried.push(L ? `${nick(g.away_team)}@${nick(g.home_team)} ${L.state} ${L.detail} t=${L.elapsed.toFixed(1)} drive=${!!L.currentDrive} stat=${statCalls(L, g.sport_key).length} recap=${recapCalls(L).length}` : `${nick(g.away_team)}@${nick(g.home_team)} no data`);
       if (!L || L.state !== 'in') continue;
-      const c = writeCall(L, g);
+      const c = writeCall(L, g, seen[g.id]);
       if (!c) continue;
-      await sb.rpc('bbc_auto_post_call', {
+      const { error } = await sb.rpc('bbc_auto_post_call', {
         p_room: room.id, p_game: g.id, p_kind: c.kind, p_question: c.question, p_options: c.options,
         p_seconds: WINDOWS[c.kind], p_resolver: c.resolver, p_answer: c.answer,
       });
+      if (error) throw new Error(error.message);
       out.posted = `${c.kind}: ${c.question} (${g.away_team} @ ${g.home_team})`;
       break;
     } catch (e) {

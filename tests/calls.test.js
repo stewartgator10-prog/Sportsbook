@@ -94,3 +94,18 @@ test('stat lines lean on typical totals early, on real pace late', () => {
   assert.ok(late > 380 && late < 410, `late line ${late}`);
   assert.equal(projectLine(10, 30, 20) % 1, 0.5); // always a half point, no pushes
 });
+
+test('recap and stat calls skip questions the game already had', () => {
+  const L = readLive(JSON.parse(fs.readFileSync(new URL('./fixtures/espn-nfl-live.json', import.meta.url))));
+  assert.equal(L.state, 'in');
+  const all = new Set();
+  for (let i = 0; i < 200; i++) {
+    const c = writeCall(L, { sport_key: 'americanfootball_nfl' });
+    if (c && (c.kind === 'recap' || c.kind === 'stat')) all.add(c.question);
+  }
+  assert.ok(all.size > 1);
+  for (let i = 0; i < 100; i++) {
+    const c = writeCall(L, { sport_key: 'americanfootball_nfl' }, all);
+    assert.ok(!c || !all.has(c.question), `repeated: ${c?.question}`);
+  }
+});
