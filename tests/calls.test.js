@@ -70,3 +70,17 @@ test('writes valid calls mid-game, with recap answers that match the data', () =
   }
   assert.deepEqual([...kinds].sort(), ['drive', 'recap', 'snap', 'stat']);
 });
+
+// A game in progress: ESPN lists the open drive under `previous` too, with no result yet.
+test('an open drive is not treated as finished, and plays are not doubled', () => {
+  const raw = JSON.parse(fs.readFileSync(new URL('./fixtures/espn-nfl-live.json', import.meta.url)));
+  const live = readLive(raw);
+  const cur = raw.drives.current;
+  assert.ok(raw.drives.previous.some((d) => d.id === cur.id), 'fixture has the open drive in previous');
+  assert.equal(live.currentDrive?.id, cur.id);
+  assert.ok(!live.drives.some((d) => d.id === cur.id));
+  const ids = live.plays.map((p) => p.id);
+  assert.equal(new Set(ids).size, ids.length);
+  const call = { options: opts(['Touchdown', 'Field goal', 'Punt', 'Something else']), closes_at: new Date(Date.now() - 60_000).toISOString() };
+  assert.equal(settle(call, { resolver: { type: 'drive', drive_id: cur.id } }, live), null);
+});

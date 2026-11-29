@@ -22,8 +22,21 @@ export function readLive(json) {
   const st = comp.status || {};
   const teams = Object.fromEntries((comp.competitors || []).map((c) => [c.homeAway, c.team?.displayName]));
   const drives = json?.drives || {};
-  const allDrives = [...(drives.previous || []), ...(drives.current ? [drives.current] : [])];
-  const plays = allDrives.flatMap((d) => (d.plays || []).map((p) => ({ ...p, driveId: d.id })));
+  const cur = drives.current;
+  // While a drive is under way ESPN lists it in `previous` too (no result yet), so it is
+  // only "finished" once it has a result; and its plays appear twice, so dedupe them.
+  const openId = cur && !cur.isScore && !cur.result && !cur.displayResult ? String(cur.id) : null;
+  const allDrives = [...(drives.previous || []), ...(cur ? [cur] : [])];
+  const seenPlays = new Set();
+  const plays = allDrives
+    .flatMap((d) => (d.plays || []).map((p) => ({ ...p, driveId: d.id })))
+    .filter((p) => {
+      const k = String(p.id ?? p.sequenceNumber);
+      if (seenPlays.has(k)) return false;
+      seenPlays.add(k);
+      return true;
+    })
+    .sort((a, b) => Number(a.sequenceNumber) - Number(b.sequenceNumber));
   const teamStats = {};
   for (const t of json?.boxscore?.teams || []) {
     teamStats[t.team?.displayName] = Object.fromEntries((t.statistics || []).map((s) => [s.name, s.displayValue]));
@@ -51,8 +64,8 @@ export function readLive(json) {
     inBreak: /half|end of|end \d|delayed/i.test(detail) || st.type?.name === 'STATUS_HALFTIME',
     home: teams.home,
     away: teams.away,
-    currentDrive: drives.current && !drives.current.isScore && !drives.current.result ? drives.current : null,
-    drives: drives.previous || [],
+    currentDrive: openId ? cur : null,
+    drives: (drives.previous || []).filter((d) => String(d.id) !== openId),
     plays,
     scoring: (json?.scoringPlays || []).map((p) => ({ type: p.scoringType?.name || '', text: p.text, team: p.team?.displayName })),
     teamStats,
