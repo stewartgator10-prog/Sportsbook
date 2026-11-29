@@ -923,3 +923,5 @@ body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--gr
 .bot-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--grape-3); border-radius: 12px; padding: 6px 6px 6px 12px; }
 .host-card .btn-row select { flex: 1; min-width: 0; }
 .solo { border-color: var(--ink); }
+.host-card select { max-width: 100%; }
+.bot-blurb { margin: 6px 0 0; font-size: 0.85rem; }

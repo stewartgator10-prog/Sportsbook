@@ -415,9 +415,9 @@ function BotsHost({ seat, players }) {
       )}
       <div className="btn-row">
         <select value={persona} onChange={(e) => setPersona(e.target.value)} aria-label="Bot personality">
-          {BOTS.map(([k, name, blurb]) => (
+          {BOTS.map(([k, name]) => (
             <option key={k} value={k}>
-              {name}: {blurb}
+              {name}
             </option>
           ))}
         </select>
@@ -425,6 +425,7 @@ function BotsHost({ seat, players }) {
           Add bot
         </button>
       </div>
+      <p className="muted bot-blurb">{BOTS.find(([k]) => k === persona)?.[2]}</p>
     </section>
   );
 }
