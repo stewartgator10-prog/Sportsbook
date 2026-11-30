@@ -114,7 +114,7 @@ export default function Profile() {
               <Tile label="Best night" value={s.best_night ? signed(s.best_night.net) : '—'} sub={s.best_night?.room} />
               <Tile label="Tickets" value={`${s.tickets_won}-${s.tickets_lost}`} sub={`${pct(s.tickets_won, s.tickets_won + s.tickets_lost)} cashed · ${s.tickets} placed`} />
               <Tile label="Biggest payout" value={s.biggest_payout ? fmtBucks(s.biggest_payout) : '—'} />
-              <Tile label="Longest hit" value={s.longest_hit ? fmtAm(s.longest_hit) : '—'} sub={s.parlays_hit ? `${s.parlays_hit} parlay${s.parlays_hit === 1 ? '' : 's'} hit` : null} />
+              <Tile label="Longest hit" value={s.longest_hit > 0 ? fmtAm(s.longest_hit) : '—'} sub={s.parlays_hit ? `${s.parlays_hit} parlay${s.parlays_hit === 1 ? '' : 's'} hit` : null} />
               <Tile label="Quick Calls" value={`${s.calls_right}/${s.calls_total}`} sub={`${pct(s.calls_right, s.calls_total)} right · best streak ${s.best_streak}`} />
               <Tile label="Items thrown" value={s.items_used} sub={s.blue_shells ? `${s.blue_shells} Blue Shell${s.blue_shells === 1 ? '' : 's'}` : null} />
               <Tile label="Hits taken" value={s.hits_taken} sub="Items that landed on you" />

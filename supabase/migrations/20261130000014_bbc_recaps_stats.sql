@@ -30,7 +30,7 @@ begin
     tickets int, won int, lost int, wagered numeric, best_profit numeric,
     calls_right int, calls_total int, best_streak int, items_used int, thrown int, shells int, hits_taken int, skimmed numeric
   ) on commit drop;
-  delete from _bbc_ps;
+  truncate _bbc_ps;
   insert into _bbc_ps
   select p.id, p.nickname, p.avatar, p.is_bot, p.bankroll, p.bankroll - v_room.starting_bank,
          row_number() over (order by p.bankroll desc, p.created_at)::int,
@@ -211,7 +211,7 @@ begin
     player_id uuid, room_id uuid, code text, name text, status text, created_at timestamptz, closed_at timestamptz,
     starting_bank numeric, bankroll numeric, nickname text, avatar text, won boolean, rank int, players int, best_streak int
   ) on commit drop;
-  delete from _bbc_mine;
+  truncate _bbc_mine;
   insert into _bbc_mine
   select p.id, r.id, r.code, r.name, r.status, r.created_at, r.closed_at, r.starting_bank, p.bankroll, p.nickname, p.avatar,
          r.winner_player_id = p.id,
