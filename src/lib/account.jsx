@@ -16,7 +16,7 @@ function friendly(error) {
   if (/already registered|already been registered|user already exists/i.test(m)) return 'There is already an account for that email. Log in instead.';
   if (/password should be at least|weak password/i.test(m)) return 'Use a password with at least 8 characters.';
   if (/rate limit|too many/i.test(m)) return 'Too many tries. Wait a minute and try again.';
-  if (/valid email|invalid email|unable to validate email/i.test(m)) return 'That email address doesn’t look right.';
+  if (/valid email|invalid email|unable to validate email|email address .* is invalid/i.test(m)) return 'That email address doesn’t look right. Use the one you check.';
   if (/sending.*email|email.*not authorized|smtp/i.test(m)) return "We couldn't send the email right now. Try again later.";
   return m || 'Something went wrong. Try again.';
 }
