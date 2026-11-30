@@ -17,14 +17,14 @@ const markSeen = () => {
   }
 };
 
-function lengthLine(room) {
+function lengthLine(room, endLabel) {
   if (room?.length_minutes) return `This game runs ${fmtLength(room.length_minutes)}.`;
-  if (room?.end_game_id) return 'This game runs until the featured game goes final.';
+  if (room?.end_game_id) return `The night ends when ${endLabel || 'tonight’s last game'} goes final.`;
   return 'The host ends the night when the games are done.';
 }
 
 // A five-card walkthrough the first time someone sits down in a room: why you're here and how it works.
-export default function Tutorial({ open, onClose, room, avatar = 'goat', bank }) {
+export default function Tutorial({ open, onClose, room, avatar = 'goat', bank, endLabel = null }) {
   const [step, setStep] = useState(0);
   useEffect(() => {
     if (open) setStep(0);
@@ -41,17 +41,17 @@ export default function Tutorial({ open, onClose, room, avatar = 'goat', bank })
   }); // eslint-disable-line react-hooks/exhaustive-deps
   if (!open) return null;
 
-  const close = () => {
+  const close = (how) => {
     markSeen();
-    onClose();
+    onClose(how);
   };
   const STEPS = [
     {
       art: <img src={`/avatars/${avatar}-cheer.webp`} alt="" className="tut-av" />,
-      title: 'Welcome to the club',
+      title: 'Welcome to game night',
       body: (
         <>
-          <p>You&apos;re here to watch the game with your buddies and find out <b>who really knows ball</b>.</p>
+          <p>Make picks on tonight&apos;s games with your friends. Most Bucks at the end wins.</p>
           <p>
             Everyone starts with <b>{bank ? Number(bank).toLocaleString() : 'the same'} Bucks</b>. It&apos;s play money: no deposits, no cash-outs, just bragging rights.
           </p>
@@ -59,12 +59,12 @@ export default function Tutorial({ open, onClose, room, avatar = 'goat', bank })
       ),
     },
     {
-      art: <div className="tut-art">🎟️</div>,
-      title: 'Pick your lines',
+      art: <div className="tut-art">👆</div>,
+      title: 'Tap who wins',
       body: (
         <>
-          <p>Open the <b>Board</b> and tap any odds to add them to your slip. Go with a single, stack a parlay, or build a same-game parlay.</p>
-          <p>Game already on? Hit <b>🔴 Go live</b> for a 90-second live betting window.</p>
+          <p>On the <b>Board</b>, tap the team you think wins, choose how many Bucks, done.</p>
+          <p>“10 → 26” means 10 Bucks gets 26 back if you&apos;re right. No sports knowledge needed: go with your gut, the colors, or the cuter mascot.</p>
         </>
       ),
     },
@@ -73,18 +73,16 @@ export default function Tutorial({ open, onClose, room, avatar = 'goat', bank })
       title: 'Mess with your friends',
       body: (
         <>
-          <p>Tickets of 25+ Bucks can drop an <b>item box</b>.</p>
-          <p><b>Boost</b> your own ticket, <b>Freeze</b> a buddy, <b>Jinx</b> their parlay, or launch a <b>Blue Shell</b> at whoever is in first.</p>
+          <p>Picks of 25+ Bucks can win an <b>item</b>: Freeze a friend, Jinx their pick, or throw a Blue Shell at whoever&apos;s in first.</p>
         </>
       ),
     },
     {
       art: <div className="tut-art">⚡</div>,
-      title: 'Make the call',
+      title: 'Quick Calls',
       body: (
         <>
-          <p><b>Quick Calls</b> pop up during the game: run or pass, who scores next, stat over/unders. Answer fast for Bucks.</p>
-          <p>Get five right in a row and you earn a <b>Golden box</b> 🌟</p>
+          <p>During the game, quick questions pop up (“Run or pass?”). Tap an answer fast for free Bucks.</p>
         </>
       ),
     },
@@ -93,8 +91,8 @@ export default function Tutorial({ open, onClose, room, avatar = 'goat', bank })
       title: 'Win the night',
       body: (
         <>
-          <p>The <b>Track</b> shows the race. Talk trash in the feed. {lengthLine(room)}</p>
-          <p><b>Biggest bankroll at the final whistle takes the crown.</b></p>
+          <p>The <b>Track</b> is the race: the leader runs out front. {lengthLine(room, endLabel)}</p>
+          <p className="tut-pro">For the bettors: switch the Board to <b>Pro odds</b> for spreads, parlays and live betting.</p>
         </>
       ),
     },
@@ -105,7 +103,7 @@ export default function Tutorial({ open, onClose, room, avatar = 'goat', bank })
   return (
     <div className="tut-backdrop" role="dialog" aria-modal="true" aria-labelledby="tut-title" onClick={(e) => e.target === e.currentTarget && close()}>
       <div className="tut-card" key={step}>
-        <button type="button" className="tut-skip link" onClick={close}>
+        <button type="button" className="tut-skip link" onClick={() => close()}>
           Skip
         </button>
         <div className="tut-art-wrap">{s.art}</div>
@@ -129,8 +127,8 @@ export default function Tutorial({ open, onClose, room, avatar = 'goat', bank })
               ▶ 1-min video
             </a>
           )}
-          <button type="button" className="btn btn-go" onClick={() => (last ? close() : setStep(step + 1))}>
-            {last ? "Let's play" : 'Next'}
+          <button type="button" className="btn btn-go" onClick={() => (last ? close('play') : setStep(step + 1))}>
+            {last ? 'Make my first pick' : 'Next'}
           </button>
         </div>
       </div>

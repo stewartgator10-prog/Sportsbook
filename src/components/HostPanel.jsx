@@ -2,11 +2,12 @@ import { useMemo, useState } from 'react';
 import { api } from '../lib/api.js';
 import { fmtAm } from '../lib/format.js';
 import { onSlate } from '../lib/day.js';
+import { PROP_MARKETS } from '../lib/props.js';
 import { useToast } from './Toasts.jsx';
 import { LENGTHS, fmtLength } from './LengthPicker.jsx';
-import { PROP_TYPES, ALL_PROP_KEYS, enabledProps, hasGameOverride } from '../lib/props.js';
+import { PROP_TYPES, ALL_PROP_KEYS, PROP_SPORTS, enabledProps, hasGameOverride, propTypesFor } from '../lib/props.js';
 
-const PLAYER_MARKETS = new Set(['player_td', 'player_first_td', 'player_pass_tds', 'player_pass_yds', 'player_rush_yds', 'player_rec_yds']);
+const PLAYER_MARKETS = PROP_MARKETS;
 const propPlayerName = (label) => String(label).replace(/ (Over|Under) .*$| (anytime|first) TD$/, '');
 
 // The host's undo button for bad lines: void every open pick on a player who isn't playing,
@@ -120,7 +121,7 @@ function PlayerPropsHost({ seat, room, games }) {
   const [busy, run] = useAction();
   const def = new Set(room.prop_markets?.default || ALL_PROP_KEYS);
   const nfl = Object.values(games)
-    .filter((g) => g.sport_key === 'americanfootball_nfl' && !g.is_demo && !g.completed && g.live_state !== 'post')
+    .filter((g) => PROP_SPORTS.has(g.sport_key) && room.sports?.includes(g.sport_key) && !g.is_demo && !g.completed && g.live_state !== 'post')
     .sort((a, b) => new Date(a.commence_time) - new Date(b.commence_time));
   const toggle = (set, key) => {
     const next = new Set(set);
@@ -128,19 +129,19 @@ function PlayerPropsHost({ seat, room, games }) {
     else next.add(key);
     return ALL_PROP_KEYS.filter((k) => next.has(k));
   };
-  const chips = (set, onToggle) => (
+  const chips = (set, onToggle, types = PROP_TYPES) => (
     <div className="chip-row wrap">
-      {PROP_TYPES.map((t) => (
+      {types.map((t) => (
         <button type="button" key={t.key} className={`chip ${set.has(t.key) ? 'on' : ''}`} aria-pressed={set.has(t.key)} disabled={busy} onClick={() => onToggle(t.key)}>
           {t.title}
         </button>
       ))}
     </div>
   );
-  if (!nfl.length && !room.sports?.includes('americanfootball_nfl')) return null;
+  if (!nfl.length && !room.sports?.some((k) => PROP_SPORTS.has(k))) return null;
   return (
     <section className="host-card">
-      <h3>🏈 Player props</h3>
+      <h3>🎯 Player props</h3>
       <p className="muted">Pick the player props your room can bet. Every game follows the room setting unless you pick for that game.</p>
       <p className="host-sub">Whole room</p>
       {chips(def, (k) => run(() => api.setPropMarkets(seat, null, toggle(def, k))))}
@@ -156,9 +157,9 @@ function PlayerPropsHost({ seat, room, games }) {
                   <span>
                     {g.away_team.split(' ').slice(-1)[0]} @ {g.home_team.split(' ').slice(-1)[0]}
                   </span>
-                  <small className={own ? 'custom' : ''}>{own ? `${set.size} of ${ALL_PROP_KEYS.length} props` : 'Room setting'}</small>
+                  <small className={own ? 'custom' : ''}>{own ? `${propTypesFor(g.sport_key).filter((t) => set.has(t.key)).length} of ${propTypesFor(g.sport_key).length} props` : 'Room setting'}</small>
                 </summary>
-                {chips(set, (k) => run(() => api.setPropMarkets(seat, g.id, toggle(set, k))))}
+                {chips(set, (k) => run(() => api.setPropMarkets(seat, g.id, toggle(set, k))), propTypesFor(g.sport_key))}
                 {own && (
                   <button type="button" className="link" disabled={busy} onClick={() => run(() => api.setPropMarkets(seat, g.id, null))}>
                     Use the room setting
@@ -198,6 +199,16 @@ function LengthHost({ seat, room, games }) {
       </p>
       <div className="chip-row wrap">
         {LENGTHS.map(([m, label]) => {
+          if (m === 'last') {
+            // tonight's last game on the board
+            const last = options.filter((g) => room.sports.includes(g.sport_key) && onSlate(room, g)).slice(-1)[0];
+            if (!last) return null;
+            return (
+              <button type="button" key={label} className={`chip ${room.end_game_id === last.id ? 'on' : ''}`} disabled={busy} onClick={() => set(null, last.id)}>
+                {label}
+              </button>
+            );
+          }
           const tooShort = m && m <= elapsed + 5;
           return (
             <button type="button" key={label} className={`chip ${!room.end_game_id && room.length_minutes === m ? 'on' : ''}`} disabled={busy || tooShort} onClick={() => set(m)}>
@@ -750,14 +761,14 @@ export default function HostPanel({ seat, room, calls, answers, markets, games, 
       <VoidHost seat={seat} bets={bets} legs={legs} players={players} games={games} />
       <section className="host-card danger">
         <h3>🏁 End the night</h3>
-        <p className="muted">Open tickets are refunded and the biggest bankroll is crowned. This can't be undone.</p>
+        <p className="muted">Open tickets are refunded and whoever has the most Bucks is crowned. This can't be undone.</p>
         <button
           type="button"
           className="btn btn-danger"
           disabled={busy}
           onClick={() => window.confirm('End the night and crown the winner?') && run(() => api.closeRoom(seat), 'Book closed 🏆')}
         >
-          Close the book
+          End game night
         </button>
       </section>
     </div>

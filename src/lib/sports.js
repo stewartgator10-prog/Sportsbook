@@ -15,5 +15,5 @@ export const SPORT_KEYS = SPORTS.map((s) => s.key);
 export const sportByKey = Object.fromEntries(SPORTS.map((s) => [s.key, s]));
 
 // Live betting windows (player-triggered, 90 seconds) are football only for now.
-export const LIVE_SPORTS = new Set(['americanfootball_nfl', 'americanfootball_ncaaf']);
+export const LIVE_SPORTS = new Set(['americanfootball_nfl', 'americanfootball_ncaaf', 'basketball_nba']);
 export const LIVE_RESETS = 5;

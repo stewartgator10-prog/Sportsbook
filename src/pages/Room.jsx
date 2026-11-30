@@ -8,9 +8,11 @@ import { useMoods } from '../hooks/useMoods.js';
 import { useMedia } from '../hooks/useMedia.js';
 import { api, getSeat, saveSeat, forgetSeat } from '../lib/api.js';
 import { fmtBucks } from '../lib/format.js';
-import { LIVE_RESETS, LIVE_SPORTS } from '../lib/sports.js';
+import { LIVE_RESETS } from '../lib/sports.js';
 import { onSlate } from '../lib/day.js';
 import { PROP_MARKETS } from '../lib/props.js';
+import { nick } from '../lib/plain.js';
+import Explainer from '../components/Explainer.jsx';
 import { CHARACTERS } from '../lib/characters.js';
 import Track from '../components/Track.jsx';
 import Board, { PropCard } from '../components/Board.jsx';
@@ -167,6 +169,7 @@ export default function Room() {
 
   // First time this device sits down in a room: walk them through it.
   const [tutOpen, setTutOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const roomOpenNow = r.room?.status === 'open';
   useEffect(() => {
     if (me?.id && roomOpenNow && !tutorialSeen()) setTutOpen(true);
@@ -273,6 +276,9 @@ export default function Room() {
   }, [r.status, r.players, seat, seatChecked, code]);
 
   const [tab, setTab] = useState('track');
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [tab]);
   const mainTab = wide && tab === 'track' ? 'board' : tab;
 
   // Keep page content clear of the bottom dock (Quick Call, slip, items), whatever its height.
@@ -360,7 +366,7 @@ export default function Room() {
   // progress, ask every 30 seconds for anything the play-by-play has already decided.
   const settleLive = Object.values(r.legs).some((l) => {
     const g = games[l.game_id];
-    return l.status === 'pending' && LIVE_SETTLE_MARKETS.has(l.market) && g && LIVE_SPORTS.has(g.sport_key) && !g.completed && new Date(g.commence_time).getTime() < Date.now();
+    return l.status === 'pending' && LIVE_SETTLE_MARKETS.has(l.market) && g && String(g.sport_key).startsWith('americanfootball') && !g.completed && new Date(g.commence_time).getTime() < Date.now();
   });
   useEffect(() => {
     if (!isHost || !roomOpen || !settleLive || !seat) return undefined;
@@ -417,8 +423,19 @@ export default function Room() {
     .sort((a, b) => (b.status === 'pending') - (a.status === 'pending') || new Date(b.created_at) - new Date(a.created_at));
   const openProps = Object.values(r.markets).filter((m) => m.status === 'open' && m.game_id && games[m.game_id] && onSlate(r.room, games[m.game_id]));
 
+  const firstPick = me && !closed && myTickets.length === 0;
   const trackPanel = (
     <div className="track-panel">
+      {firstPick && !wide && (
+        <button type="button" className="first-pick" onClick={() => setTab('board')}>
+          <span className="fp-emoji" aria-hidden="true">👆</span>
+          <span>
+            <b>Make your first pick</b>
+            <small>Who wins tonight? Tap a team, that&apos;s it.</small>
+          </span>
+          <span aria-hidden="true">→</span>
+        </button>
+      )}
       <Track
         players={players}
         room={r.room}
@@ -483,7 +500,7 @@ export default function Room() {
         <button type="button" className="room-code" onClick={shareInvite} aria-label={`Room code ${r.room.code}. Share invite`}>
           {r.room.code}
         </button>
-        <button type="button" className="help-btn" onClick={() => setTutOpen(true)} aria-label="How to play">
+        <button type="button" className="help-btn" onClick={() => setHelpOpen(true)} aria-label="How picks work">
           ?
         </button>
         {me && (
@@ -491,7 +508,8 @@ export default function Room() {
             <Avatar avatar={me.avatar} size={40} frozen={frozen} shielded={me.shielded} onFire={me.streak >= 3} react={moods[me.id]} />
             <span className="me-bank">
               <b>{fmtBucks(me.bankroll)}</b>
-              <small>Bucks{me.streak > 0 ? `, ${me.streak} streak 🔥` : ''}</small>
+              <small>Bucks{me.streak > 0 ? ` · ${me.streak} streak 🔥` : ''}</small>
+              {pendingByPlayer[me.id] > 0 && <small className="me-inplay">+{fmtBucks(pendingByPlayer[me.id])} in play</small>}
             </span>
           </span>
         )}
@@ -607,7 +625,25 @@ export default function Room() {
       </nav>
 
       {me && <HitFlash react={moods[me.id]} frozenUntil={me.frozen_until} now={now} />}
-      <Tutorial open={tutOpen} onClose={() => setTutOpen(false)} room={r.room} avatar={me?.avatar} bank={r.room.starting_bank} />
+      <Tutorial
+        open={tutOpen}
+        onClose={(done) => {
+          setTutOpen(false);
+          if (done === 'play' && myTickets.length === 0) setTab('board');
+        }}
+        room={r.room}
+        endLabel={r.room.end_game_id && games[r.room.end_game_id] ? `${nick(games[r.room.end_game_id].away_team, games[r.room.end_game_id].sport_key)} @ ${nick(games[r.room.end_game_id].home_team, games[r.room.end_game_id].sport_key)}` : null}
+        avatar={me?.avatar}
+        bank={r.room.starting_bank}
+      />
+      <Explainer
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        onReplay={() => {
+          setHelpOpen(false);
+          setTutOpen(true);
+        }}
+      />
     </div>
   );
 }

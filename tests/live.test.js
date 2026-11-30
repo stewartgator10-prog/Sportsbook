@@ -39,3 +39,51 @@ test('live TD props drop players who already scored; First TD closes after any T
   const fg = liveTdProps(event, game, { scoring: [{ type: 'Field Goal', text: 'Tyler Loop 40 Yd Field Goal' }] });
   assert.ok(fg.first.length > 0);
 });
+
+test('live: a 20+ yard gain voids a live leg priced before it; kicks and short gains do not', async () => {
+  const { lineMover, moverReason } = await import('../netlify/lib/live.mjs');
+  const at = (s) => `2026-11-30T20:00:${String(s).padStart(2, '0')}Z`;
+  const plays = [
+    { wallclock: at(10), type: { text: 'Kickoff' }, statYardage: 40 },
+    { wallclock: at(20), type: { text: 'Rush' }, statYardage: 7 },
+    { wallclock: at(30), type: { text: 'Pass Reception' }, statYardage: 38 },
+  ];
+  assert.equal(lineMover(plays.slice(0, 2), at(0), at(25)), null);
+  const m = lineMover(plays, at(0), at(40));
+  assert.equal(m.statYardage, 38);
+  assert.equal(moverReason(m), 'a 38-yard gain');
+  assert.equal(lineMover([{ wallclock: at(30), type: { text: 'Penalty' }, statYardage: 10, isPenalty: true }], at(0), at(40)), null);
+  const pi = lineMover([{ wallclock: at(30), type: { text: 'Pass Interference' }, statYardage: 40, isPenalty: true }], at(0), at(40));
+  assert.equal(moverReason(pi), 'a 40-yard penalty');
+  const fg = lineMover([{ wallclock: at(30), type: { text: 'Field Goal Missed' }, statYardage: 0 }], at(0), at(40));
+  assert.equal(moverReason(fg), 'a field goal missed');
+  assert.ok(lineMover([{ wallclock: at(30), type: { text: 'Turnover on Downs' }, statYardage: 1 }], at(0), at(40)));
+});
+
+test('live: long kick and punt returns void a live leg priced before them; routine runbacks do not', async () => {
+  const { lineMover, moverReason } = await import('../netlify/lib/live.mjs');
+  const at = (s) => `2026-11-30T20:00:${String(s).padStart(2, '0')}Z`;
+  const kick = (yds) => ({ wallclock: at(30), type: { text: 'Kickoff' }, statYardage: yds, text: `C.Smyth kicks 63 yards from NO 35 to CIN 2. D.Meyers to CIN ${yds + 2} for ${yds} yards (C.Rumph).` });
+  assert.equal(lineMover([kick(26)], at(0), at(40)), null);
+  assert.equal(moverReason(lineMover([kick(55)], at(0), at(40))), 'a 55-yard kick return');
+  const punt = { wallclock: at(30), type: { text: 'Punt' }, statYardage: 45, text: 'J.Hekker punts 45 yards to TB 20, Center-J.Jansen. T.Johnson to TB 44 for 24 yards (J.Bech).' };
+  assert.equal(moverReason(lineMover([punt], at(0), at(40))), 'a 24-yard punt return');
+  const fairCatch = { wallclock: at(30), type: { text: 'Punt' }, statYardage: 50, text: 'J.Hekker punts 50 yards to TB 10, fair catch by T.Johnson.' };
+  assert.equal(lineMover([fairCatch], at(0), at(40)), null);
+});
+
+test('NBA live: a leg is voided on a 4+ point margin swing or 6+ points scored, not on a lone basket', async () => {
+  const { lineMover, moverReason } = await import('../netlify/lib/live.mjs');
+  const at = (s) => `2026-11-30T20:00:${String(s).padStart(2, '0')}Z`;
+  const plays = [
+    { wallclock: at(5), awayScore: 50, homeScore: 48 },
+    { wallclock: at(20), awayScore: 52, homeScore: 48 }, // one basket
+    { wallclock: at(35), awayScore: 55, homeScore: 48 }, // a three: 7-0 burst since the price
+  ];
+  assert.equal(lineMover(plays.slice(0, 2), at(10), at(25), 'basketball_nba'), null);
+  const m = lineMover(plays, at(10), at(40), 'basketball_nba');
+  assert.equal(m.swing.margin, 5);
+  assert.equal(moverReason(m), 'a 5-point burst (50-48 → 55-48)');
+  // the football rule still applies to football
+  assert.equal(lineMover(plays, at(10), at(40), 'americanfootball_nfl'), null);
+});

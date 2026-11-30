@@ -1,10 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { fmtAm, fmtKickoff, fmtPoint } from '../lib/format.js';
+import { getsBack, nick, plainLeg } from '../lib/plain.js';
+import { usePro } from '../hooks/usePro.js';
+import Explainer from './Explainer.jsx';
+import { api } from '../lib/api.js';
+
+// NFL and NBA cards fetch their props once (cached on the server) so the card can show records (and QBs).
+const asked = new Set();
 import { sportByKey, LIVE_SPORTS } from '../lib/sports.js';
 import PlayerProps from './PlayerProps.jsx';
 import { splitTeam } from '../lib/teams.js';
 import { onSlate } from '../lib/day.js';
-import { enabledProps } from '../lib/props.js';
+import { PROP_SPORTS, enabledProps, propSport } from '../lib/props.js';
 
 export function gameLeg(game, market, outcome) {
   const label =
@@ -25,6 +32,7 @@ export function gameLeg(game, market, outcome) {
     price: outcome.price,
     label,
     event_label: `${game.away_team} @ ${game.home_team}`,
+    sport_key: game.sport_key,
     live: new Date(game.commence_time).getTime() <= Date.now(),
   };
 }
@@ -67,7 +75,7 @@ function LiveStrip({ game, live, now, onGoLive, going }) {
   const left = live?.left ?? 5;
   return (
     <div className="live-strip">
-      <span className="live-state">{game.live_detail ? `🏈 ${game.live_detail}` : '🏈 In progress'}</span>
+      <span className="live-state">{`${String(game.sport_key).startsWith('basketball') ? '🏀' : '🏈'} ${game.live_detail || 'In progress'}`}</span>
       <button type="button" className="btn btn-live" disabled={loading || left <= 0 || !onGoLive} onClick={() => onGoLive(game.id)}>
         {loading ? 'Pulling live odds…' : left <= 0 ? 'No live resets left' : (
           <>
@@ -107,7 +115,7 @@ function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayer
             {propCount} prop{propCount === 1 ? '' : 's'}
           </button>
         )}
-        {game.sport_key === 'americanfootball_nfl' && !game.is_demo && enabledProps(room, game.id).size > 0 && (!started || (liveOpen && live.open.props_live)) && (
+        {PROP_SPORTS.has(game.sport_key) && !game.is_demo && enabledProps(room, game.id).size > 0 && (!started || (liveOpen && live.open.props_live)) && (
           <button type="button" className={`link td-link ${playersOpen ? 'on' : ''}`} onClick={onShowPlayers} aria-expanded={playersOpen}>
             🏈 Player props
           </button>
@@ -151,6 +159,140 @@ function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayer
           </div>
         )}
       </div>
+    </article>
+  );
+}
+
+// A matchup the way a fan says it: "Panthers @ Buccaneers · Monday Night Football".
+function matchup(game) {
+  return `${nick(game.away_team, game.sport_key)} @ ${nick(game.home_team, game.sport_key)}`;
+}
+// "Panthers 5-5 · Buccaneers 6-4 · Young vs Mayfield"
+export function matchupLine(game) {
+  const m = game.props?.matchup || {};
+  const rec = (side, team) => (m[side]?.record ? `${nick(team, game.sport_key)} ${m[side].record}` : null);
+  const last = (n) => (n ? String(n).split(' ').filter((w) => !/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(w)).slice(-1)[0] : null);
+  const qbs = m.away?.qb && m.home?.qb ? `${last(m.away.qb)} vs ${last(m.home.qb)}` : null;
+  return [rec('away', game.away_team), rec('home', game.home_team), qbs].filter(Boolean).join(' · ');
+}
+function primetime(game) {
+  if (game.sport_key !== 'americanfootball_nfl') return null;
+  const d = new Date(game.commence_time);
+  const day = d.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'America/New_York' });
+  const hour = Number(d.toLocaleTimeString('en-US', { hour: 'numeric', hour12: false, timeZone: 'America/New_York' }));
+  if (hour < 19) return null;
+  return { Monday: 'Monday Night Football', Thursday: 'Thursday Night Football', Sunday: 'Sunday Night Football' }[day] || null;
+}
+
+// One plain-words pick: what happens, what 10 Bucks gets back, and the odds in small print.
+function PickButton({ game, market, outcome, selected, onPick, locked, big = false }) {
+  if (!outcome) return null;
+  const leg = gameLeg(game, market, outcome);
+  const on = selected.has(leg.key);
+  const words = market === 'h2h' ? nick(outcome.name, game.sport_key) : plainLeg(leg, game.sport_key);
+  return (
+    <button
+      type="button"
+      className={`pick-btn ${big ? 'big' : ''} ${on ? 'on' : ''}`}
+      onClick={() => onPick(leg)}
+      disabled={locked}
+      aria-pressed={on}
+      aria-label={`${plainLeg(leg, game.sport_key)}. Bet 10, get ${getsBack(outcome.price)} back.`}
+    >
+      <span className="pick-words">{words}</span>
+      <span className="pick-pay">
+        10 → <b>{getsBack(outcome.price)}</b>
+      </span>
+      <span className="pick-odds">{market === 'spreads' ? `${fmtPoint(outcome.point)} ` : market === 'totals' ? `${outcome.name[0]} ${outcome.point} ` : ''}{fmtAm(outcome.price)}</span>
+    </button>
+  );
+}
+
+function SimpleCard({ game, selected, onPick, live, now, onGoLive, going, room, playersOpen, onShowPlayers, propCount, onShowProps }) {
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    if (!PROP_SPORTS.has(game.sport_key) || game.is_demo || game.props?.matchup || asked.has(game.id)) return;
+    if (new Date(game.commence_time).getTime() <= Date.now()) return;
+    asked.add(game.id);
+    api.loadProps(game.id).catch(() => {});
+  }, [game.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const started = new Date(game.commence_time).getTime() <= now;
+  const liveSport = LIVE_SPORTS.has(game.sport_key) && !game.is_demo;
+  const liveOpen = started && !!live?.open;
+  const locked = started && !liveOpen;
+  const o = game.odds || {};
+  const find = (m, name) => o[m]?.find((x) => x.name === name);
+  const hasScore = game.home_score !== null && game.home_score !== undefined;
+  const tag = primetime(game);
+  const props = PROP_SPORTS.has(game.sport_key) && !game.is_demo && enabledProps(room, game.id).size > 0 && (!started || (liveOpen && live.open.props_live));
+  const spreads = find('spreads', game.away_team) || find('spreads', game.home_team);
+  const totals = find('totals', 'Over');
+  return (
+    <article className={`game simple ${started ? 'started' : ''} ${liveOpen ? 'live-open' : ''}`}>
+      <header className="sg-head">
+        <span className="sg-when">
+          {started ? (game.completed ? 'Final' : liveSport ? '🔴 Live now' : `🔴 Live${game.live_detail ? `: ${game.live_detail}` : ''} · picks closed`) : fmtKickoff(game.commence_time)}
+          {tag && <span className="sg-tag">{tag}</span>}
+        </span>
+        <h3 className="sg-title">
+          {hasScore ? (
+            <>
+              {nick(game.away_team, game.sport_key)} <b>{game.away_score}</b> @ {nick(game.home_team, game.sport_key)} <b>{game.home_score}</b>
+            </>
+          ) : (
+            matchup(game)
+          )}
+        </h3>
+        {game.props?.matchup && <p className="sg-matchup">{matchupLine(game)}</p>}
+      </header>
+      {started && !game.completed && liveSport && <LiveStrip game={game} live={live} now={now} onGoLive={onGoLive} going={going} />}
+      <p className="sg-q">Who wins?</p>
+      <div className="sg-wins">
+        <PickButton big game={game} market="h2h" outcome={find('h2h', game.away_team)} selected={selected} onPick={onPick} locked={locked} />
+        <PickButton big game={game} market="h2h" outcome={find('h2h', game.home_team)} selected={selected} onPick={onPick} locked={locked} />
+      </div>
+      {find('h2h', 'Draw') && (
+        <div className="sg-wins one">
+          <PickButton game={game} market="h2h" outcome={find('h2h', 'Draw')} selected={selected} onPick={onPick} locked={locked} />
+        </div>
+      )}
+      {props && (
+        <button type="button" className={`sg-scorers ${playersOpen ? 'on' : ''}`} onClick={onShowPlayers} aria-expanded={playersOpen}>
+          {propSport(game.sport_key) === 'basketball' ? '🏀 Big nights: points, rebounds, 3-pointers' : '🏈 Who scores tonight?'} <span aria-hidden="true">{playersOpen ? '▴' : '▾'}</span>
+        </button>
+      )}
+      {(spreads || totals || propCount > 0) && (
+        <button type="button" className="link sg-more" onClick={() => setMore(!more)} aria-expanded={more}>
+          {more ? 'Fewer picks ▴' : 'More picks ▾'}
+        </button>
+      )}
+      {more && (
+        <div className="sg-extra">
+          {spreads && (
+            <>
+              <p className="sg-q small">Win by how much?</p>
+              <div className="sg-wins">
+                <PickButton game={game} market="spreads" outcome={find('spreads', game.away_team)} selected={selected} onPick={onPick} locked={locked} />
+                <PickButton game={game} market="spreads" outcome={find('spreads', game.home_team)} selected={selected} onPick={onPick} locked={locked} />
+              </div>
+            </>
+          )}
+          {totals && (
+            <>
+              <p className="sg-q small">High scoring or low scoring?</p>
+              <div className="sg-wins">
+                <PickButton game={game} market="totals" outcome={find('totals', 'Over')} selected={selected} onPick={onPick} locked={locked} />
+                <PickButton game={game} market="totals" outcome={find('totals', 'Under')} selected={selected} onPick={onPick} locked={locked} />
+              </div>
+            </>
+          )}
+          {propCount > 0 && (
+            <button type="button" className="link" onClick={onShowProps}>
+              {propCount} room special{propCount === 1 ? '' : 's'} for this game
+            </button>
+          )}
+        </div>
+      )}
     </article>
   );
 }
@@ -204,16 +346,28 @@ export default function Board({ sports, games, markets, selected, onPick, demo, 
   const [sport, setSport] = useState('all');
   const [showProps, setShowProps] = useState(null);
   const [showPlayers, setShowPlayers] = useState(null);
-  const list = useMemo(() => {
+  const [pro, setPro] = usePro();
+  const [explain, setExplain] = useState(false);
+  const slate = useMemo(() => {
     const all = Object.values(games).filter(
       (g) => sports.includes(g.sport_key) && !g.completed && new Date(g.commence_time).getTime() > now - 5 * 3600_000 && onSlate(room, g),
     );
     const hasReal = new Set(all.filter((g) => !g.is_demo).map((g) => g.sport_key));
+    // Football first: on a football night that's the game everyone's on the couch for.
+    const prio = (g) => (g.sport_key === 'americanfootball_nfl' ? 0 : g.sport_key === 'americanfootball_ncaaf' ? 1 : 2);
     return all
       .filter((g) => !(g.is_demo && hasReal.has(g.sport_key)))
-      .filter((g) => sport === 'all' || g.sport_key === sport)
-      .sort((a, b) => new Date(a.commence_time) - new Date(b.commence_time));
-  }, [games, sports, sport, now, room]);
+      .sort((a, b) => prio(a) - prio(b) || new Date(a.commence_time) - new Date(b.commence_time));
+  }, [games, sports, now, room]);
+  const list = slate.filter((g) => sport === 'all' || g.sport_key === sport);
+  const sportsOn = sports.filter((k) => slate.some((g) => g.sport_key === k)); // no chips for sports with nothing tonight
+
+  // Opening a game's player picks scrolls them into view (they open under the card).
+  useEffect(() => {
+    if (!showPlayers) return;
+    const t = setTimeout(() => document.getElementById(`pp-${showPlayers}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    return () => clearTimeout(t);
+  }, [showPlayers]);
 
   const propsByGame = {};
   const specials = [];
@@ -225,17 +379,33 @@ export default function Board({ sports, games, markets, selected, onPick, demo, 
 
   return (
     <section className="board">
+      <div className="board-bar">
+        <div className="view-toggle" role="radiogroup" aria-label="How picks are shown">
+          <button type="button" role="radio" aria-checked={!pro} className={!pro ? 'on' : ''} onClick={() => setPro(false)}>
+            Simple
+          </button>
+          <button type="button" role="radio" aria-checked={pro} className={pro ? 'on' : ''} onClick={() => setPro(true)}>
+            Pro odds
+          </button>
+        </div>
+        <button type="button" className="link explain-link" onClick={() => setExplain(true)}>
+          What do the numbers mean?
+        </button>
+      </div>
+      <Explainer open={explain} onClose={() => setExplain(false)} />
+      {sportsOn.length > 1 && (
       <div className="chips" role="tablist" aria-label="Sport">
         <button type="button" role="tab" aria-selected={sport === 'all'} className={`chip ${sport === 'all' ? 'on' : ''}`} onClick={() => setSport('all')}>
           All
         </button>
-        {sports.map((k) => (
+        {sportsOn.map((k) => (
           <button type="button" role="tab" key={k} aria-selected={sport === k} className={`chip ${sport === k ? 'on' : ''}`} onClick={() => setSport(k)}>
             {sportByKey[k]?.short || k}
           </button>
         ))}
       </div>
-      {room?.games_from && <p className="slate-note">📅 Today&apos;s games only</p>}
+      )}
+      {room?.games_from && <p className="slate-note">🗓️ Tonight&apos;s games</p>}
       {demo && (
         <p className="notice">Demo lines: the host hasn't connected live odds yet. Everything still works, and games finish 45 minutes after they start.</p>
       )}
@@ -262,6 +432,22 @@ export default function Board({ sports, games, markets, selected, onPick, demo, 
 
       {list.map((g) => (
         <div key={g.id} className="game-wrap">
+          {!pro ? (
+            <SimpleCard
+              game={g}
+              selected={selected}
+              onPick={onPick}
+              propCount={(propsByGame[g.id] || []).filter((m) => m.status === 'open').length}
+              onShowProps={() => setShowProps(showProps === g.id ? null : g.id)}
+              onShowPlayers={() => setShowPlayers(showPlayers === g.id ? null : g.id)}
+              playersOpen={showPlayers === g.id}
+              live={live[g.id]}
+              now={now}
+              onGoLive={onGoLive}
+              going={going}
+              room={room}
+            />
+          ) : (
           <GameCard
             game={g}
             selected={selected}
@@ -276,6 +462,7 @@ export default function Board({ sports, games, markets, selected, onPick, demo, 
             going={going}
             room={room}
           />
+          )}
           {showPlayers === g.id && <PlayerProps game={g} room={room} selected={selected} onPick={onPick} liveOpen={!!live[g.id]?.open?.props_live} />}
           {showProps === g.id &&
             (propsByGame[g.id] || []).map((m) => <PropCard key={m.id} market={m} game={g} selected={selected} onPick={onPick} now={now} />)}

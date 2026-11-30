@@ -12,7 +12,8 @@ const ou = parseOuProps(sgo, { home_team: 'Tampa Bay Buccaneers', away_team: 'Ca
 
 test('parses passing TD and yardage lines with both sides', () => {
   const baker = ou.pass_yds.find((p) => p.name === 'Baker Mayfield');
-  assert.deepEqual({ line: baker.line, over: baker.over, under: baker.under, team: baker.team }, { line: 203.5, over: -113, under: -112, team: 'home' });
+  // -113/-112 from the feed, snapped toward the house
+  assert.deepEqual({ line: baker.line, over: baker.over, under: baker.under, team: baker.team }, { line: 203.5, over: -115, under: -115, team: 'home' });
   assert.equal(ou.pass_tds.find((p) => p.name === 'Bryce Young').team, 'away');
   assert.ok(ou.rush_yds.length >= 3 && ou.rec_yds.length >= 10);
   assert.ok(ou.rec_yds[0].line >= ou.rec_yds[ou.rec_yds.length - 1].line, 'sorted by line, biggest first');
@@ -41,7 +42,7 @@ test('a game uses its own prop picks, otherwise the room default', () => {
   const room = { prop_markets: { default: ['anytime', 'pass_yds'], games: { g2: ['rush_yds'] } } };
   assert.deepEqual([...enabledProps(room, 'g1')], ['anytime', 'pass_yds']);
   assert.deepEqual([...enabledProps(room, 'g2')], ['rush_yds']);
-  assert.equal(enabledProps({}, 'g1').size, 6);
+  assert.equal(enabledProps({}, 'g1').size, 11); // every kind: 6 football + receptions + 4 basketball
 });
 
 import { parseTdProps, vetProps } from '../netlify/lib/sgo.mjs';
@@ -67,4 +68,34 @@ test('props on someone who never played are refunded at grading', () => {
   assert.equal(didNotPlay(L, 'Caleb Williams'), null);
   assert.match(didNotPlay(L, 'Somebody Else'), /no stats/);
   assert.match(didNotPlay({ ...L, injuries: { calebwilliams: 'Out' } }, 'Caleb Williams'), /was out/);
+});
+
+test('prop prices snap to a real sportsbook ladder', async () => {
+  const { ladder } = await import('../netlify/lib/sgo.mjs');
+  // always toward the house: plus prices down, minus prices further from even
+  assert.deepEqual([1074, 5739, 2049, 3349, 761, 185, -111, -142, 113, -336, 2290, 2800].map(ladder), [1000, 5500, 2000, 3000, 750, 185, -115, -145, 110, -340, 2200, 2800]);
+  assert.deepEqual([6700, 49000, 31000].map(ladder), [6500, 40000, 30000]);
+});
+
+test('matchup: real positions from the roster, records and starting QBs from the summary', async () => {
+  const { withMatchup } = await import('../netlify/lib/espn.mjs');
+  const summary = { header: { competitions: [{ competitors: [
+    { homeAway: 'home', team: { id: '27', abbreviation: 'TB' }, record: [{ summary: '6-4' }] },
+    { homeAway: 'away', team: { id: '29', abbreviation: 'CAR' }, record: [{ summary: '5-5' }] },
+  ] }] } };
+  const roster = { athletes: [{ position: 'offense', items: [
+    { fullName: 'Darren Waller', position: { abbreviation: 'TE' } },
+    { fullName: 'Tetairoa McMillan', position: { abbreviation: 'WR' } },
+    { fullName: 'Chris Godwin', position: { abbreviation: 'WR' } },
+  ] }] };
+  const props = {
+    anytime: [{ id: 'w', name: 'Darren Waller', team: 'home', price: 300 }, { id: 'g', name: 'Chris Godwin Jr.', team: 'home', price: 250 }],
+    first: [],
+    ou: { pass_yds: [{ id: 'y', name: 'Bryce Young', team: 'away', line: 235.5 }, { id: 'm', name: 'Baker Mayfield', team: 'home', line: 250.5 }], rec_yds: [{ id: 't', name: 'Tetairoa McMillan', team: 'away', line: 55.5 }] },
+  };
+  const out = withMatchup(props, summary, [roster]);
+  assert.equal(out.anytime[0].pos, 'TE');
+  assert.equal(out.anytime[1].pos, 'WR'); // "Jr." on the odds feed, not on the roster
+  assert.equal(out.ou.rec_yds[0].pos, 'WR');
+  assert.deepEqual(out.matchup, { away: { record: '5-5', qb: 'Bryce Young' }, home: { record: '6-4', qb: 'Baker Mayfield' } });
 });

@@ -4,12 +4,12 @@
 import { adminClient, json } from '../lib/server.mjs';
 import { oddsKey } from '../lib/env.mjs';
 import { norm } from '../lib/espn.mjs';
-import { findSgoEvent, hasSgo, parseOuProps, parseTdProps, vetProps } from '../lib/sgo.mjs';
+import { LADDER_VERSION, findSgoEvent, hasSgo, parseOuProps, parseTdProps, vetProps } from '../lib/sgo.mjs';
 import { ensureEspnId } from '../lib/calls.mjs';
-import { fetchSummaryJson, injuryReport } from '../lib/espn.mjs';
+import { fetchRoster, fetchSummaryJson, injuryReport, summaryTeams, withMatchup } from '../lib/espn.mjs';
 
 const TTL_MS = 2 * 3600_000;
-const SPORTS = new Set(['americanfootball_nfl']);
+const SPORTS = new Set(['americanfootball_nfl', 'basketball_nba']);
 
 async function fromSgo(sb, game) {
   if (!hasSgo()) return null;
@@ -17,7 +17,7 @@ async function fromSgo(sb, game) {
   if (!event) return null;
   const props = { ...parseTdProps(event, game), ou: parseOuProps(event, game) };
   const any = props.anytime.length || props.first.length || Object.values(props.ou).some((l) => l.length);
-  return any ? { ...props, source: 'sports_game_odds' } : null;
+  return any ? { ...props, source: 'sports_game_odds', ladder: LADDER_VERSION } : null;
 }
 
 async function fromOddsApi(game) {
@@ -57,10 +57,12 @@ export default async (req) => {
   }
   const { data: game } = await sb.from('bbc_games').select('*').eq('id', gameId).single();
   if (!game) return json({ error: 'Game not found.' }, 404);
-  if (!SPORTS.has(game.sport_key)) return json({ error: 'Player props are NFL only for now.' }, 400);
+  if (!SPORTS.has(game.sport_key)) return json({ error: 'Player props are NFL and NBA only for now.' }, 400);
 
-  // cached props from before over/unders existed (no `ou`) count as stale
-  const fresh = game.props?.updated_at && game.props.ou && Date.now() - new Date(game.props.updated_at).getTime() < TTL_MS;
+  // cached props from before over/unders existed (no `ou`), or priced before the current
+  // sportsbook ladder, count as stale
+  const fresh =
+    game.props?.updated_at && game.props.ou && game.props.ladder === LADDER_VERSION && Date.now() - new Date(game.props.updated_at).getTime() < TTL_MS;
   if (fresh || new Date(game.commence_time).getTime() <= Date.now()) return json({ ok: true, cached: true, props: game.props });
 
   // Only one phone fetches at a time; the others get the cached result a moment later.
@@ -91,7 +93,14 @@ export default async (req) => {
   // Drop players ESPN's game-day injury report has out; tag questionable / doubtful ones.
   try {
     const espnId = await ensureEspnId(sb, game);
-    if (espnId) props = vetProps(props, injuryReport(await fetchSummaryJson(game.sport_key, espnId)));
+    if (espnId) {
+      const summary = await fetchSummaryJson(game.sport_key, espnId);
+      props = vetProps(props, injuryReport(summary));
+      // real positions (WR vs TE) and the matchup line: records + starting QBs
+      const teams = summaryTeams(summary);
+      const rosters = await Promise.all([teams.away?.id, teams.home?.id].map((id) => fetchRoster(game.sport_key, id).catch(() => null)));
+      props = withMatchup(props, summary, rosters.filter(Boolean));
+    }
   } catch (e) {
     console.error('injury report', game.id, e.message);
   }

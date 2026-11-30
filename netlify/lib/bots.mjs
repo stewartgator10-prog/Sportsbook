@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { anthropicKey } from './env.mjs';
 import { PROP_MARKETS as PROP_MARKET_SET, enabledProps } from '../../src/lib/props.js';
+import { plainLeg } from '../../src/lib/plain.js';
 
 export const PERSONAS = {
   lock: 'Lock Larry: steady and smug. Bets favorites (negative moneylines, chalk spreads) and the safe side of player yardage lines (usually unders), mostly singles, 50 to 150 Bucks. Loves a Shield.',
@@ -22,8 +23,12 @@ const OU_MENU = [
   ['pass_yds', 'player_pass_yds', 'passing yards', 'pyd', 2],
   ['rush_yds', 'player_rush_yds', 'rushing yards', 'ryd', 3],
   ['rec_yds', 'player_rec_yds', 'receiving yards', 'cyd', 4],
+  ['receptions', 'player_receptions', 'catches', 'rec', 3],
+  ['points', 'player_points', 'points', 'pts', 4],
+  ['rebounds', 'player_rebounds', 'rebounds', 'reb', 3],
+  ['assists', 'player_assists', 'assists', 'ast', 3],
+  ['threes', 'player_threes', 'threes made', 'thr', 3],
 ];
-const short = (team) => String(team).split(' ').slice(-1)[0];
 
 // Everything a bot could do this turn, as short refs → concrete actions.
 export function buildMenu(state) {
@@ -36,17 +41,17 @@ export function buildMenu(state) {
       const side = o.name === g.home_team ? 'home' : o.name === g.away_team ? 'away' : 'draw';
       const ref = `${G}.ml.${side}`;
       legs[ref] = { type: 'game', game_id: g.id, market: 'h2h', selection: o.name, point: null, price: o.price };
-      parts.push(`${ref} ${short(o.name)} ML ${fmt(o.price)}`);
+      parts.push(`${ref} ${plainLeg(legs[ref], g.sport_key)} ${fmt(o.price)}`);
     }
     for (const o of g.odds?.spreads || []) {
       const ref = `${G}.sp.${o.name === g.home_team ? 'home' : 'away'}`;
       legs[ref] = { type: 'game', game_id: g.id, market: 'spreads', selection: o.name, point: o.point, price: o.price };
-      parts.push(`${ref} ${short(o.name)} ${fmt(o.point)} (${fmt(o.price)})`);
+      parts.push(`${ref} ${plainLeg(legs[ref], g.sport_key)} (${fmt(o.price)})`);
     }
     for (const o of g.odds?.totals || []) {
       const ref = `${G}.${o.name === 'Over' ? 'over' : 'under'}`;
       legs[ref] = { type: 'game', game_id: g.id, market: 'totals', selection: o.name, point: o.point, price: o.price };
-      parts.push(`${ref} ${o.name} ${o.point} (${fmt(o.price)})`);
+      parts.push(`${ref} ${plainLeg(legs[ref], g.sport_key)} (${fmt(o.price)})`);
     }
     // Player props: only the kinds the host switched on for this game.
     const on = enabledProps(state.room, g.id);
@@ -107,7 +112,7 @@ const ActionSchema = z.object({
   ),
 });
 
-const SYSTEM = `You control the computer players in Bad Beat Club, a play-money sportsbook party game. Play each bot in character, make the game fun for the humans, and keep it lively but not spammy.
+const SYSTEM = `You control the computer players in Bad Beat Club, a play-money party game for friends watching sports together. Play each bot in character, make the game fun for the humans, and keep it lively but not spammy.
 
 Each turn, decide what each bot does (0 to 2 actions per bot):
 - bet: pick 1 to 4 leg refs from the board menu. Legs from the same game (refs sharing a G#) make a same-game parlay (SGP); never pick both sides of the same line (Over and Under, both moneylines, both spreads). Stakes must fit the bot's bankroll and style. Bots do not bet every turn; about half the time is right, less if they already have several open tickets.
@@ -118,6 +123,7 @@ Each turn, decide what each bot does (0 to 2 actions per bot):
 - GOLDEN items are stronger versions (double Boost profit, 50% Jinx, 6-minute Freeze, 20% Blue Shell that ignores Shields, 2-hit Shield, full-refund Mulligan): save them for big moments.
 - react: put an emoji on another player's ticket (T#), mostly the humans'.
 - chat: one short trash-talk line in the bot's voice, under 90 characters, PG and playful, about the game or the table. If a person just said something in the feed, one bot should usually answer them by name. At most 2 chat lines across all bots per turn.
+- Talk about picks the way a fan would, so people who don't bet get the joke: "Wizards to win", "Panthers keeping it within 3", "Hubbard to score", "a high-scoring game". Never say ML, moneyline, juice, cover, fade, chalk, dog, the number or plus points, and never call the play money "cash".
 
 Only use refs that appear in the menus. Fill unused fields with "" or 0 or [].`;
 
@@ -197,7 +203,7 @@ const TrashSchema = z.object({
   lines: z.array(z.object({ bot: z.string().describe('The bot nickname'), message: z.string().describe('One short chat line') })),
 });
 
-const TRASH_SYSTEM = `You write the chat for the computer players in Bad Beat Club, a play-money sportsbook party game with friends. Player props just hit, often live in the middle of the game. Write short trash-talk lines from the bots, each in that bot's voice.
+const TRASH_SYSTEM = `You write the chat for the computer players in Bad Beat Club, a play-money party game for friends watching sports together. Player props just hit, often live in the middle of the game. Write short trash-talk lines from the bots, each in that bot's voice.
 
 - Each line is under 90 characters, PG and playful, and names the player or the number that hit. Different bots speak; one line per bot.
 - A bot whose own prop hit gloats. If the ticket cashed, brag about the Bucks. If the parlay is still alive, sweat the legs left. If the parlay already died elsewhere, lament it.
@@ -207,6 +213,7 @@ const TRASH_SYSTEM = `You write the chat for the computer players in Bad Beat Cl
 - BUSTED: someone's First TD pick just died. Rib them by name.
 - Stick to the facts in the HIT lines: who held which side, what the ticket did, who faded it. Never invent a bet, a side or a fade. If a hit lists no faders, nobody faded it.
 - A bot only talks about its own bets when they appear in the HIT lines; otherwise it reacts to the other players' tickets.
+- Plain fan words, no betting jargon (no ML, juice, cover, fade): people who don't bet should get the joke.
 - Don't repeat anything from the recent chat. Only use the bots listed.`;
 
 export async function trashTalk({ bots, hits, busts = [], recent = [], maxLines = 2 }) {

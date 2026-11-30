@@ -91,9 +91,26 @@ export function matchSgoEvent(events, game) {
   return null;
 }
 
+// Consensus odds come back as averages (+1074, +5739) that no book would hang. Snap them to a
+// real sportsbook ladder, always toward the house: plus prices round down (pay a bit less),
+// minus prices round further from even (cost a bit more), never in the bettor's favor.
+const LONG = [2000, 2200, 2500, 2800, 3000, 3500, 4000, 4500, 5000, 5500, 6000, 6500, 7000, 7500, 8000, 9000, 10000, 12500, 15000, 20000, 25000, 30000, 35000, 40000, 50000];
+export const LADDER_VERSION = 2; // bump when cached props need a refresh (2: ladder + positions + matchup)
+const stepFor = (a) => (a < 300 ? 5 : a < 500 ? 10 : a < 1000 ? 25 : 100);
+export function ladder(n) {
+  const a = Math.abs(n);
+  if (n > 0) {
+    if (a >= 2000) return [...LONG].reverse().find((x) => x <= a) ?? 2000;
+    const st = stepFor(a);
+    return Math.max(100, Math.floor(a / st) * st);
+  }
+  if (a >= 2000) return -(LONG.find((x) => x >= a) ?? 50000);
+  const st = stepFor(a);
+  return -Math.ceil(a / st) * st;
+}
 const price = (s) => {
   const n = parseInt(String(s || '').replace('+', ''), 10);
-  return Number.isFinite(n) && Math.abs(n) >= 100 ? n : null;
+  return Number.isFinite(n) && Math.abs(n) >= 100 ? ladder(n) : null;
 };
 
 // Anytime TD and First TD "yes" markets, consensus book odds.
@@ -180,6 +197,12 @@ export const OU_STATS = {
   passing_yards: 'pass_yds',
   rushing_yards: 'rush_yds',
   receiving_yards: 'rec_yds',
+  receiving_receptions: 'receptions',
+  // NBA
+  points: 'points',
+  rebounds: 'rebounds',
+  assists: 'assists',
+  threePointersMade: 'threes',
 };
 
 // { pass_tds: [{ id, name, team, line, over, under }], pass_yds: [...], rush_yds: [...], rec_yds: [...] }

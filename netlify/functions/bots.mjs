@@ -2,6 +2,7 @@
 // Throttled per room (about once a minute; a few seconds when a Quick Call just opened).
 import { adminClient, json, publicClient } from '../lib/server.mjs';
 import { anthropicKey } from '../lib/env.mjs';
+import { dejargon } from '../../src/lib/plain.js';
 import { PROP_MARKETS, buildMenu, decideActions, fallbackActions, fallbackTrash, trashTalk } from '../lib/bots.mjs';
 
 const REACTIONS = ['🔥', '😂', '🧊', '💀', '🙏', '🐐'];
@@ -170,7 +171,7 @@ async function talk(sb, room, players, bots, hits, busts = []) {
   const spoke = new Set();
   for (const l of lines) {
     const bot = bots.find((b) => b.nickname.toLowerCase() === String(l.bot).toLowerCase());
-    const msg = String(l.message || '').replace(/\s+/g, ' ').trim().slice(0, 110);
+    const msg = dejargon(String(l.message || '').replace(/\s+/g, ' ').trim()).slice(0, 110);
     if (!bot || !msg || spoke.has(bot.id)) continue;
     spoke.add(bot.id);
     await sb.from('bbc_events').insert({ room_id: room.id, kind: 'bot_chat', player_id: bot.id, message: msg, payload: { about: hits.some((h) => h.live) || busts.length ? 'live_hit' : 'prop_hit' } });
@@ -233,7 +234,7 @@ async function execute(sb, pub, state, menu, actions, secrets) {
         if (error) throw new Error(error.message);
         done.push(`${bot.nickname} reacted ${a.emoji}`);
       } else if (a.type === 'chat') {
-        const msg = String(a.message || '').replace(/\s+/g, ' ').trim().slice(0, 110);
+        const msg = dejargon(String(a.message || '').replace(/\s+/g, ' ').trim()).slice(0, 110);
         if (!msg) continue;
         await sb.from('bbc_events').insert({ room_id: state.room.id, kind: 'bot_chat', player_id: bot.id, message: msg });
         done.push(`${bot.nickname}: ${msg}`);

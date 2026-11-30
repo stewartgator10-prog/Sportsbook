@@ -1,13 +1,34 @@
 {
-  "voice_id": "gnPxliFHTp6OK6tcoA6i",
-  "model_id": "eleven_v4",
-  "scenes": [
-    { "id": "open",   "text": "[booming football play-by-play announcer, huge energy] Ladies and gentlemen... welcome to BAD BEAT CLUB!" },
-    { "id": "room",   "text": "[upbeat] Grab a room, grab your buddies, and put the game on. Everybody starts with a thousand Bucks. No real money... just bragging rights." },
-    { "id": "lines",  "text": "Real games. Real lines. Parlays, same-game parlays, and live bets when the momentum swings!" },
-    { "id": "items",  "text": "[building suspense] But here's the twist... [excited] ITEMS! Boost your ticket! Freeze your buddy! Slap a Jinx on his parlay! And if somebody's running away with it... [shouting] BLUE SHELL! [laughing] Oh, he did NOT see that coming!" },
-    { "id": "calls",  "text": "[fast, excited] Call the next play. Run, or pass? Stack five in a row, and you are holding GOLD." },
-    { "id": "crown",  "text": "[dramatic] When the final whistle blows, the biggest bankroll takes the crown... and we find out who really knows ball." },
-    { "id": "outro",  "text": "[warm, confident] Bad Beat Club. And folks, we're just getting warmed up. New modes, new items, and a whole lot more are on the way. [excited] Stay tuned!" }
-  ]
+ "voice_id": "gnPxliFHTp6OK6tcoA6i",
+ "model_id": "eleven_v4",
+ "scenes": [
+  {
+   "id": "open",
+   "text": "[booming football play-by-play announcer, huge energy] Ladies and gentlemen... welcome to BAD BEAT CLUB!"
+  },
+  {
+   "id": "room",
+   "text": "[upbeat] Grab a room, grab your buddies, and put the game on. Everybody starts with a thousand Bucks. No real money... just bragging rights."
+  },
+  {
+   "id": "lines",
+   "text": "Real games. Pick who wins. Pick who scores. And for the bettors? Parlays, same-game parlays, and live bets when the momentum swings!"
+  },
+  {
+   "id": "items",
+   "text": "[building suspense] But here's the twist... [excited] ITEMS! Boost your ticket! Freeze your buddy! Slap a Jinx on his parlay! And if somebody's running away with it... [shouting] BLUE SHELL! [laughing] Oh, he did NOT see that coming!"
+  },
+  {
+   "id": "calls",
+   "text": "[fast, excited] Call the next play. Run, or pass? Stack five in a row, and you are holding GOLD."
+  },
+  {
+   "id": "crown",
+   "text": "[dramatic] When the final whistle blows, the most Bucks takes the crown... and we find out who had the best night."
+  },
+  {
+   "id": "outro",
+   "text": "[warm, confident] Bad Beat Club. And folks, we're just getting warmed up. New modes, new items, and a whole lot more are on the way. [excited] Stay tuned!"
+  }
+ ]
 }

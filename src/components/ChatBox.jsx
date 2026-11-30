@@ -3,7 +3,7 @@ import { api } from '../lib/api.js';
 import { useToast } from './Toasts.jsx';
 
 // One-tap trash talk for thumbs mid-game; type anything else in the box.
-const TAUNTS = ['🔒 Lock it in', '🥶 Ice cold', '💀 Bad beat incoming', '🙏 Sweating this one', '😂 Fade me', '🐐 Called it'];
+const TAUNTS = ['🔒 Lock it in', '🥶 Ice cold', '😬 Sweating it', '🙏 Come on!', '😂 Prove me wrong', '🐐 Called it'];
 
 export default function ChatBox({ seat }) {
   const toast = useToast();

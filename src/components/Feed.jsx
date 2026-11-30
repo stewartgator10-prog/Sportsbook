@@ -2,12 +2,17 @@ import Ticket from './Ticket.jsx';
 import { timeAgo } from '../lib/format.js';
 import { ITEMS } from '../lib/items.js';
 import { characterOf } from '../lib/characters.js';
+import { dejargon, partyWords, plainLeg } from '../lib/plain.js';
+import { fmtAm } from '../lib/format.js';
+import { usePro } from '../hooks/usePro.js';
+import { potentialPayout } from './ticket-math.js';
 
 // Just landed: rows this new get a one-time flash.
 const isFresh = (e) => Date.now() - new Date(e.created_at).getTime() < 30_000;
 
 // The live room feed: tickets as they're placed, item hits, Quick Calls, the Bookie.
 export default function Feed({ events, bets, legsByBet, players, reactionsByBet, meId, onReact, games, limit = 60 }) {
+  const [pro] = usePro();
   const shown = events.slice(0, limit);
   if (!shown.length) return <p className="empty">Nothing yet. Place a ticket or throw something.</p>;
   return (
@@ -16,6 +21,26 @@ export default function Feed({ events, bets, legsByBet, players, reactionsByBet,
         const p = e.player_id ? players[e.player_id] : null;
         if (e.kind === 'bet_placed' && e.bet_id && bets[e.bet_id]) {
           const b = bets[e.bet_id];
+          const owner = players[b.player_id];
+          // Computer players' tickets are one line, so the people (and their tickets) stand out.
+          if (owner?.is_bot) {
+            const legs = legsByBet[b.id] || [];
+            const words = legs.map((l) => (pro ? l.label : plainLeg(l, games[l.game_id]?.sport_key))).join(' + ');
+            return (
+              <li key={e.id} className="feed-line feed-botbet">
+                <img className="feed-av" src={`/avatars/${characterOf(owner.avatar).key}-idle.webp`} alt="" width="34" height="34" />
+                <span className="feed-msg">
+                  <b>{owner.nickname}</b> 🤖 {pro ? `${fmtAm(b.american_odds)} · ` : ''}
+                  {words}
+                  <small>
+                    {' '}
+                    · {Math.round(b.stake)} → {Math.round(potentialPayout(b))}
+                  </small>
+                </span>
+                <time className="feed-time">{timeAgo(e.created_at)}</time>
+              </li>
+            );
+          }
           return (
             <li key={e.id} className="feed-ticket">
               <Ticket
@@ -75,7 +100,7 @@ export default function Feed({ events, bets, legsByBet, players, reactionsByBet,
                   {mine ? 'You' : p.nickname}
                   {e.kind === 'bot_chat' ? ' 🤖' : ''}
                 </b>{' '}
-                {e.message}
+                {e.kind === 'bot_chat' && !pro ? dejargon(e.message) : e.message}
               </span>
               <time className="feed-time">{timeAgo(e.created_at)}</time>
             </li>
@@ -127,7 +152,7 @@ export default function Feed({ events, bets, legsByBet, players, reactionsByBet,
             )}
             <span className="feed-msg">
               {e.kind === 'bet_settled' && pl.live && <span className="live-tag">LIVE</span>}
-              {['item_used', 'ai_graded', 'host_final', 'live_open', 'live_void', 'game_length', 'last_call', 'props_config', 'host_void'].includes(e.kind) ? e.message.replace(/^\S+\s/, '') : e.message.replace(/^⚡\s/, '')}
+              {partyWords(['item_used', 'ai_graded', 'host_final', 'live_open', 'live_void', 'game_length', 'last_call', 'props_config', 'host_void'].includes(e.kind) ? e.message.replace(/^\S+\s/, '') : e.message.replace(/^⚡\s/, ''), pro)}
             </span>
             <time className="feed-time">{timeAgo(e.created_at)}</time>
           </li>

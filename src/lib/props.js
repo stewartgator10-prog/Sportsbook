@@ -6,7 +6,16 @@ export const PROP_TYPES = [
   { key: 'pass_yds', market: 'player_pass_yds', title: 'Passing yards', short: 'passing yds', tab: 'passing' },
   { key: 'rush_yds', market: 'player_rush_yds', title: 'Rushing yards', short: 'rushing yds', tab: 'rushing' },
   { key: 'rec_yds', market: 'player_rec_yds', title: 'Receiving yards', short: 'receiving yds', tab: 'receiving' },
+  { key: 'receptions', market: 'player_receptions', title: 'Receptions', short: 'receptions', tab: 'receiving' },
+  { key: 'points', market: 'player_points', title: 'Points', short: 'points', tab: 'points', sport: 'basketball' },
+  { key: 'rebounds', market: 'player_rebounds', title: 'Rebounds', short: 'rebounds', tab: 'rebounds', sport: 'basketball' },
+  { key: 'assists', market: 'player_assists', title: 'Assists', short: 'assists', tab: 'assists', sport: 'basketball' },
+  { key: 'threes', market: 'player_threes', title: 'Threes made', short: 'threes made', tab: 'threes', sport: 'basketball' },
 ];
+// Which prop kinds a sport has: football (TDs, passing, rushing, receiving) or basketball.
+export const propSport = (sportKey = '') => (String(sportKey).startsWith('basketball') ? 'basketball' : 'football');
+export const propTypesFor = (sportKey) => PROP_TYPES.filter((t) => (t.sport || 'football') === propSport(sportKey));
+export const PROP_SPORTS = new Set(['americanfootball_nfl', 'basketball_nba']);
 export const ALL_PROP_KEYS = PROP_TYPES.map((p) => p.key);
 export const propByKey = Object.fromEntries(PROP_TYPES.map((p) => [p.key, p]));
 export const PROP_MARKETS = new Set(PROP_TYPES.map((p) => p.market));

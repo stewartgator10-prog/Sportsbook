@@ -25,14 +25,14 @@
     grab: W('room', 'Grab'), buddies: W('room', 'grab', 1), game: W('room', 'put'), bucks: W('room', 'Everybody'), thousand: W('room', 'thousand'),
     nomoney: W('room', 'No'), brag: W('room', 'just'),
     // lines
-    games: W('lines', 'Real'), lines: W('lines', 'Real', 1), parlays: W('lines', 'Parlays'), sgp: W('lines', 'same-game'), live: W('lines', 'live'), swings: W('lines', 'momentum'),
+    games: W('lines', 'Real'), lines: W('lines', 'Pick'), parlays: W('lines', 'Parlays'), sgp: W('lines', 'same-game'), live: W('lines', 'live'), swings: W('lines', 'momentum'),
     // items
     twist: W('items', 'But'), items: W('items', 'ITEMS'), boost: W('items', 'Boost'), freeze: W('items', 'Freeze'), jinx: W('items', 'Slap'), banana: W('items', 'Jinx'),
     away: W('items', 'And'), shell: W('items', 'BLUE'), oh: W('items', 'Oh'),
     // calls
     call: W('calls', 'Call'), run: W('calls', 'Run'), pass: W('calls', 'pass'), stack: W('calls', 'Stack'), gold: W('calls', 'GOLD'),
     // crown
-    whistle: W('crown', 'whistle'), biggest: W('crown', 'biggest'), crown: W('crown', 'crown'), who: W('crown', 'who'), really: W('crown', 'really'), knows: W('crown', 'knows'), ball: W('crown', 'ball'),
+    whistle: W('crown', 'whistle'), biggest: W('crown', 'most'), crown: W('crown', 'crown'), who: W('crown', 'who'), really: W('crown', 'had'), knows: W('crown', 'best'), ball: W('crown', 'night'),
     // outro
     bbc: W('outro', 'Bad'), warmed: W('outro', 'we\'re'), modes: W('outro', 'New'), nitems: W('outro', 'new', 1), more: W('outro', 'whole'), stay: W('outro', 'Stay'),
   };
@@ -288,7 +288,7 @@ img { display: block; }
     <div class="wm stroke">
       <span class="slam" style="--t: var(--bad)">BAD</span><span class="slam g" style="--t: var(--beat)">BEAT</span><span class="slam" style="--t: var(--club)">CLUB</span>
     </div>
-    <div class="abs" style="left:0; right:0; top:505px; text-align:center"><span class="pill pop" style="--t: calc(var(--club) + .45); background: var(--gold); color: var(--ink); font-size: 46px">THE PARTY SPORTSBOOK&nbsp;·&nbsp;NO REAL MONEY</span></div>
+    <div class="abs" style="left:0; right:0; top:505px; text-align:center"><span class="pill pop" style="--t: calc(var(--club) + .45); background: var(--gold); color: var(--ink); font-size: 46px">GAME-NIGHT PARTY GAME&nbsp;·&nbsp;NO REAL MONEY</span></div>
     <div id="lineup1"></div>
     <div class="abs rays" style="left: 210px; top: -390px; --t: var(--club)"></div>
     <div id="confetti1"></div>
@@ -314,7 +314,7 @@ img { display: block; }
   <section class="scene" style="--from: var(--cut2); --to: var(--cut3)">
     <div class="abs display stroke-s" style="left: 110px; top: 44px; font-size: 104px; white-space: nowrap">
       <span class="slam" style="--t: var(--games); display:inline-block">REAL GAMES.</span>
-      <span class="slam" style="--t: var(--lines); display:inline-block; color: var(--gold); margin-left: 26px">REAL LINES.</span>
+      <span class="slam" style="--t: var(--lines); display:inline-block; color: var(--gold); margin-left: 26px">YOUR PICKS.</span>
     </div>
     <div class="gamecard sticker fromL" style="--t: calc(var(--games) + .1); top: 200px">
       <div class="hd"><span>Today 4:25 PM</span><span>🏈 Pro football</span></div>
@@ -339,13 +339,13 @@ img { display: block; }
     <div class="ticket fromR" style="--t: calc(var(--parlays) - .05); left: 1090px; top: 176px; width: 700px; rotate: -4deg">
       <h4>3-leg parlay <span class="badge" style="background: var(--shell)">+595</span></h4>
       <div class="leg"><span>Detroit −3.5</span><b>−110</b></div>
-      <div class="leg"><span>Dallas ML</span><b>−135</b></div>
+      <div class="leg"><span>Dallas win</span><b>−135</b></div>
       <div class="leg"><span>Over 51.5</span><b>−110</b></div>
       <div class="foot"><span>Risk <b>50</b></span><span>Pays <b>347</b></span></div>
     </div>
     <div class="ticket fromR" style="--t: calc(var(--sgp) - .05); left: 1150px; top: 596px; width: 680px; rotate: 4deg">
       <h4>Same-game parlay <span class="badge gold">SGP</span></h4>
-      <div class="leg"><span>Chicago ML</span><b>+150</b></div>
+      <div class="leg"><span>Chicago win</span><b>+150</b></div>
       <div class="leg"><span>Over 47.5</span><b>−108</b></div>
       <div class="leg"><span>J. Thunder anytime TD</span><b>+120</b></div>
       <div class="foot"><span>Risk <b>25</b></span><span>Pays <b>212</b></span></div>
@@ -396,7 +396,7 @@ img { display: block; }
       <div class="ticket" style="left: 180px; top: 370px; width: 800px; rotate: -3deg">
         <h4>Hambone's parlay <span class="badge" style="background: var(--shell)">+1180</span></h4>
         <div class="leg"><span>Chicago +3.5</span><b>−110</b></div>
-        <div class="leg"><span>Philly ML</span><b>+115</b></div>
+        <div class="leg"><span>Philly win</span><b>+115</b></div>
         <div class="leg"><span>Under 47.5</span><b>−112</b></div>
         <div class="foot"><span>Risk <b>50</b></span><span>Pays <b>640</b></span></div>
         <div class="stampbox stampin" style="--t: calc(var(--banana) + .42); left: 150px; top: 120px; rotate: -12deg; color: var(--jinx); font-size: 96px">🍌 JINXED!</div>
@@ -443,7 +443,7 @@ img { display: block; }
   <!-- ═══════════ 6. THE CROWN ═══════════ -->
   <section class="scene" style="--from: var(--cut5); --to: var(--cut6)">
     <div class="final sticker stampin out" style="--t: calc(var(--whistle) - .1); --t2: calc(var(--who) - .3)">FINAL</div>
-    <div class="kb stroke"><span class="slam" style="--t: var(--who)">WHO</span><span class="slam" style="--t: var(--really)">REALLY</span><span class="slam" style="--t: var(--knows); color: var(--gold)">KNOWS</span><span class="slam" style="--t: var(--ball); color: var(--gold)">BALL?</span></div>
+    <div class="kb stroke"><span class="slam" style="--t: var(--who)">WHO</span><span class="slam" style="--t: var(--really)">HAD THE</span><span class="slam" style="--t: var(--knows); color: var(--gold)">BEST</span><span class="slam" style="--t: var(--ball); color: var(--gold)">NIGHT?</span></div>
     <div class="pod" style="--t: calc(var(--biggest) - .35); left: 330px; height: 210px">2</div>
     <div class="pod first" style="--t: calc(var(--biggest) - .2); left: 760px; height: 300px">1</div>
     <div class="pod" style="--t: calc(var(--biggest) - .05); left: 1190px; height: 150px">3</div>

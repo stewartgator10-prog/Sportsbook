@@ -22,6 +22,26 @@ function useProfileDefaults(setNickname, setAvatar) {
   return auth;
 }
 import { useToast } from '../components/Toasts.jsx';
+import { supabase } from '../lib/supabase.js';
+
+// "Until tonight's games end": the room ends when the last game on its slate goes final.
+async function applyLength(seat, length, sports, day) {
+  if (length !== 'last') {
+    if (length) await api.setGameLength(seat, length);
+    return;
+  }
+  const { data } = await supabase
+    .from('bbc_games')
+    .select('id')
+    .in('sport_key', sports)
+    .eq('completed', false)
+    .gte('commence_time', day.from)
+    .lt('commence_time', day.until)
+    .order('commence_time', { ascending: false })
+    .limit(1);
+  if (data?.[0]) await api.setGameLength(seat, null, data[0].id);
+  else await api.setGameLength(seat, 180); // nothing on the board yet: fall back to 3 hours
+}
 
 function HostForm() {
   const nav = useNavigate();
@@ -32,7 +52,7 @@ function HostForm() {
   const auth = useProfileDefaults(setNickname, setAvatar);
   const [sports, setSports] = useState(['americanfootball_nfl', 'americanfootball_ncaaf', 'basketball_nba']);
   const [bank, setBank] = useState(1000);
-  const [length, setLength] = useState(180);
+  const [length, setLength] = useState('last');
   const [busy, setBusy] = useState(false);
   const toggle = (k) => setSports((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
   const submit = async (e) => {
@@ -46,7 +66,8 @@ function HostForm() {
       // A room is one game night: today's slate in this device's time zone.
       const day = todayBounds();
       await api.setGameDay(seat, day.from, day.until);
-      if (length) await api.setGameLength(seat, length);
+      await applyLength(seat, length, sports, day);
+      await api.setAutoCalls(seat, true); // Quick Calls on: the easiest way for anyone to play along
       nav(`/r/${r.code}`);
     } catch (err) {
       toast(err.message, 'error');
@@ -103,7 +124,7 @@ function SoloForm() {
   const [avatar, setAvatar] = useState('tiger');
   const auth = useProfileDefaults(setNickname, setAvatar);
   const [bots, setBots] = useState(3);
-  const [length, setLength] = useState(120);
+  const [length, setLength] = useState('last');
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
     e.preventDefault();
@@ -121,7 +142,7 @@ function SoloForm() {
       auth?.rememberProfile(nickname, avatar);
       const day = todayBounds();
       await api.setGameDay(seat, day.from, day.until);
-      if (length) await api.setGameLength(seat, length);
+      await applyLength(seat, length, ['americanfootball_nfl', 'americanfootball_ncaaf', 'basketball_nba', 'icehockey_nhl'], day);
       for (const persona of BOT_ORDER.slice(0, bots)) await api.addBot(seat, persona);
       await api.setAutoCalls(seat, true);
       nav(`/r/${r.code}`);
@@ -226,7 +247,7 @@ export default function Home() {
                 <b>Bet, call and throw.</b> Back real games, answer 60-second Quick Calls, and fire Blue Shells and bananas at whoever is winning.
               </li>
               <li>
-                <b>Beat the clock.</b> The host sets the game length. Biggest bankroll at the final whistle takes the night.
+                <b>Beat the clock.</b> The host sets the game length. Most Bucks at the final whistle takes the night.
               </li>
             </ol>
             <p className="fine">Play money only. No deposits, no cash-outs, no prizes.</p>

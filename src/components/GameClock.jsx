@@ -47,14 +47,14 @@ export default function GameClock({ room, games, now, pendingTickets }) {
     return (
       <div className={`game-clock ${left < 10 * 60_000 ? 'hot' : ''}`} role="timer" aria-label={`${hms(left)} left in the game`}>
         <span>⏱ <b className="gc-time">{hms(left)}</b> left</span>
-        <span className="gc-sub">{left < 10 * 60_000 ? 'Final minutes! Get your last bets in.' : 'Biggest bankroll at the final whistle wins'}</span>
+        <span className="gc-sub">{left < 10 * 60_000 ? 'Final minutes! Get your last picks in.' : 'Most Bucks at the final whistle wins'}</span>
       </div>
     );
   }
   if (room.end_game_id) {
     return (
       <div className="game-clock" role="status">
-        <span>🏈 Ends when <b>{endGame ? `${nick(endGame.away_team)} @ ${nick(endGame.home_team)}` : 'the featured game'}</b> goes final</span>
+        <span>🏁 Ends when <b>{endGame ? `${nick(endGame.away_team)} @ ${nick(endGame.home_team)}` : 'the featured game'}</b> goes final</span>
         {endGame?.live_detail && <span className="gc-sub">{endGame.live_detail}</span>}
       </div>
     );
