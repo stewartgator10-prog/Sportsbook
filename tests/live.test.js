@@ -87,3 +87,15 @@ test('NBA live: a leg is voided on a 4+ point margin swing or 6+ points scored, 
   // the football rule still applies to football
   assert.equal(lineMover(plays, at(10), at(40), 'americanfootball_nfl'), null);
 });
+
+test('NBA live crunch time: in the last 5 minutes of the 4th, a lone three voids the leg', async () => {
+  const { lineMover } = await import('../netlify/lib/live.mjs');
+  const at = (s) => `2026-11-30T23:00:${String(s).padStart(2, '0')}Z`;
+  const play = (s, away, home, period, clock) => ({ wallclock: at(s), awayScore: away, homeScore: home, period: { number: period }, clock: { displayValue: clock } });
+  const late = [play(5, 100, 100, 4, '0:52'), play(30, 103, 100, 4, '0:40')];
+  assert.ok(lineMover(late, at(10), at(35), 'basketball_nba')); // the three in crunch time voids it
+  const early = [play(5, 40, 40, 2, '6:10'), play(30, 43, 40, 2, '5:55')];
+  assert.equal(lineMover(early, at(10), at(35), 'basketball_nba'), null); // the same three in the 2nd doesn't
+  const ot = [play(5, 110, 110, 5, '3:00'), play(30, 111, 110, 5, '2:40')];
+  assert.ok(lineMover(ot, at(10), at(35), 'basketball_nba')); // even a free throw in overtime
+});

@@ -95,7 +95,7 @@ export function matchSgoEvent(events, game) {
 // real sportsbook ladder, always toward the house: plus prices round down (pay a bit less),
 // minus prices round further from even (cost a bit more), never in the bettor's favor.
 const LONG = [2000, 2200, 2500, 2800, 3000, 3500, 4000, 4500, 5000, 5500, 6000, 6500, 7000, 7500, 8000, 9000, 10000, 12500, 15000, 20000, 25000, 30000, 35000, 40000, 50000];
-export const LADDER_VERSION = 2; // bump when cached props need a refresh (2: ladder + positions + matchup)
+export const LADDER_VERSION = 3; // bump when cached props need a refresh (2: ladder + positions + matchup; 3: no-hold pairs dropped, NBA positions)
 const stepFor = (a) => (a < 300 ? 5 : a < 500 ? 10 : a < 1000 ? 25 : 100);
 export function ladder(n) {
   const a = Math.abs(n);
@@ -108,6 +108,10 @@ export function ladder(n) {
   const st = stepFor(a);
   return -Math.ceil(a / st) * st;
 }
+// Implied probability of an American price; a real two-way line adds up to more than 100%.
+const implied = (a) => (a > 0 ? 100 / (a + 100) : -a / (-a + 100));
+export const hasHold = (over, under, min = 1.02) => implied(over) + implied(under) >= min;
+
 const price = (s) => {
   const n = parseInt(String(s || '').replace('+', ''), 10);
   return Number.isFinite(n) && Math.abs(n) >= 100 ? ladder(n) : null;
@@ -220,6 +224,7 @@ export function parseOuProps(event, game) {
     if (!u || !u.bookOddsAvailable || u.bookOverUnder !== o.bookOverUnder) continue;
     const over = price(o.bookOdds), under = price(u.bookOdds), line = parseFloat(o.bookOverUnder);
     if (!over || !under || !Number.isFinite(line)) continue;
+    if (!hasHold(over, under)) continue; // +100/+100 placeholders (a side not really offered) are free money
     const pl = players[o.playerID] || {};
     const av = availability(pl);
     if (av.out) continue;

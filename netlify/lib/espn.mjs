@@ -147,8 +147,9 @@ export function summaryTeams(summary) {
 // A team roster → { personKey(name): 'WR' | 'TE' | 'RB' | 'QB' | … }
 export function rosterPositions(json) {
   const out = {};
+  // NFL rosters come grouped (offense / defense / special teams); NBA rosters are one flat list.
   for (const group of json?.athletes || []) {
-    for (const a of group.items || []) {
+    for (const a of group.items || [group]) {
       const pos = a.position?.abbreviation;
       if (a.fullName && pos) out[personKey(a.fullName)] = pos;
       if (a.displayName && pos) out[personKey(a.displayName)] = pos;

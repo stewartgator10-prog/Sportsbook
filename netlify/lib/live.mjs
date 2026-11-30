@@ -18,6 +18,13 @@ const article = (s) => (/^[aeiou]/i.test(s) ? 'an' : 'a');
 // Basketball scores all the time, so it isn't "any score": a live NBA leg is voided when the
 // margin swings 4+ points or 6+ points go up between its price and the bet.
 export const NBA_SWING = { margin: 4, total: 6 };
+// Late and close, a single basket moves the line a lot: in the last 5 minutes of the 4th
+// quarter and in overtime, any score between the price and the bet voids it.
+function crunchTime(p) {
+  const period = Number(p?.period?.number ?? p?.period ?? 0);
+  const [m, s] = String(p?.clock?.displayValue ?? p?.clock ?? '12:00').split(':').map((x) => parseFloat(x) || 0);
+  return period > 4 || (period === 4 && m * 60 + s <= 300);
+}
 function scoreAt(plays, t) {
   let last = null;
   for (const p of plays) {
@@ -36,8 +43,9 @@ export function basketballSwing(plays, oddsAt, placedAt) {
   if (!b) return null;
   const margin = Math.abs((b.home - b.away) - (a.home - a.away));
   const total = b.home + b.away - (a.home + a.away);
-  if (margin < NBA_SWING.margin && total < NBA_SWING.total) return null;
   const last = [...sorted].reverse().find((p) => new Date(p.wallclock).getTime() <= to);
+  const late = crunchTime(last);
+  if (late ? total === 0 : margin < NBA_SWING.margin && total < NBA_SWING.total) return null;
   return { ...last, swing: { margin, total, from: a, to: b }, type: { text: `${total}-point burst` } };
 }
 

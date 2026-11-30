@@ -55,3 +55,19 @@ test('NBA: the bots can bet points and threes', async () => {
   assert.ok(refs.some((r) => /^G1\.thr1\.u$/.test(r)));
   assert.equal(m.legs['G1.pts1.o'].market, 'player_points');
 });
+
+test('NBA: no free money; +100/+100 placeholder pairs are dropped', async () => {
+  const { hasHold } = await import('../netlify/lib/sgo.mjs');
+  assert.equal(hasHold(100, 100), false);
+  assert.equal(hasHold(125, 100), false); // a negative hold: bet both sides, win either way
+  assert.equal(hasHold(-115, -105), true);
+  const ou = parseOuProps(event, game);
+  for (const k of Object.keys(ou)) for (const p of ou[k]) assert.ok(hasHold(p.over, p.under), `${k} ${p.name} ${p.over}/${p.under}`);
+  assert.ok(!ou.threes.some((p) => p.name === 'Grant Williams' && p.over === 125 && p.under === 100));
+});
+
+test('NBA: real positions from a flat roster', async () => {
+  const { rosterPositions } = await import('../netlify/lib/espn.mjs');
+  const pos = rosterPositions({ athletes: [{ fullName: 'LaMelo Ball', position: { abbreviation: 'PG' } }, { fullName: 'Mark Williams', position: { abbreviation: 'C' } }] });
+  assert.deepEqual(Object.values(pos).slice(0, 2).sort(), ['C', 'PG']);
+});

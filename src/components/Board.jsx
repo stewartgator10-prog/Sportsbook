@@ -117,7 +117,7 @@ function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayer
         )}
         {PROP_SPORTS.has(game.sport_key) && !game.is_demo && enabledProps(room, game.id).size > 0 && (!started || (liveOpen && live.open.props_live)) && (
           <button type="button" className={`link td-link ${playersOpen ? 'on' : ''}`} onClick={onShowPlayers} aria-expanded={playersOpen}>
-            🏈 Player props
+            {String(game.sport_key).startsWith('basketball') ? '🏀' : '🏈'} Player props
           </button>
         )}
       </header>

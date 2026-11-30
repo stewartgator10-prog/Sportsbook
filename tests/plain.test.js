@@ -71,3 +71,9 @@ test('plain words: bot slang becomes fan words', async () => {
   assert.equal(dejargon('Bucky Irving is cashing today. Riding a +3.5 dog? Bold.'), 'Bucky Irving is hitting today. Riding an underdog? Bold.');
   assert.equal(dejargon('Lock it in, Dana.'), 'Lock it in, Dana.');
 });
+
+test('plain words: the jargon filter leaves the bots\' names alone', async () => {
+  const { dejargon } = await import('../src/lib/plain.js');
+  assert.equal(dejargon('Fade Fiona says your three-leg dreams are cute, Parlay Pete.'), 'Fade Fiona says your three-pick dreams are cute, Parlay Pete.');
+  assert.equal(dejargon('Steady money beats flashy parlays. Fade the Bucks.'), 'Steady money beats flashy combo tickets. Bet against the Bucks.');
+});
