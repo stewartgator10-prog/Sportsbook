@@ -28,6 +28,7 @@ import Avatar from '../components/Avatar.jsx';
 import CharacterPicker from '../components/CharacterPicker.jsx';
 import { useToast } from '../components/Toasts.jsx';
 import StartPlaying from '../components/StartPlaying.jsx';
+import Recap from '../components/Recap.jsx';
 import { useAuth } from '../lib/account.jsx';
 import AccountButton from '../components/AccountSheet.jsx';
 
@@ -444,6 +445,7 @@ export default function Room() {
       <GameClock room={r.room} games={games} now={now} pendingTickets={Object.values(r.bets).filter((b) => b.status === 'pending').length} />
 
       {closed && <Podium players={players} room={r.room} />}
+      {closed && <Recap roomId={r.room.id} meId={me?.id} />}
       {closed && <StartPlaying corner="bottom" label="Start a new game" />}
 
       <div className="room-body">

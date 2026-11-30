@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../lib/account.jsx';
 import { useToast } from './Toasts.jsx';
 
@@ -102,6 +103,9 @@ export function AccountSheet({ open, onClose, startMode = 'login' }) {
               Your games are saved to this account. Log in on any phone or computer to jump back in.
               {auth.games.length ? ` ${auth.games.length} game${auth.games.length === 1 ? '' : 's'} saved.` : ''}
             </p>
+            <Link className="btn btn-go big acct-stats" to="/me" onClick={onClose}>
+              📊 Your stats &amp; history
+            </Link>
             <button
               type="button"
               className="btn btn-ghost big"

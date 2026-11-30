@@ -62,7 +62,11 @@ export default function MyGames({ onLogin }) {
     <section className="panel my-games" aria-labelledby="my-games-title">
       <header className="mg-head">
         <h2 id="my-games-title">Your games</h2>
-        {!auth?.user && (
+        {auth?.user ? (
+          <Link className="link" to="/me">
+            📊 Stats &amp; history
+          </Link>
+        ) : (
           <button type="button" className="link" onClick={onLogin}>
             Save them to an account
           </button>
@@ -81,7 +85,7 @@ export default function MyGames({ onLogin }) {
             </span>
             <span className="mg-when">{when(g)}</span>
             <Link className={`btn ${g.status === 'open' ? 'btn-go' : 'btn-ghost'}`} to={`/r/${g.code}`}>
-              {g.status === 'open' ? 'Rejoin' : 'Results'}
+              {g.status === 'open' ? 'Rejoin' : 'Recap'}
             </Link>
           </li>
         ))}
