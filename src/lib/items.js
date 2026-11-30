@@ -2,12 +2,12 @@
 export const ITEMS = {
   boost: {
     emoji: '🍄', name: 'Boost', color: 'var(--boost)', target: 'own-ticket',
-    blurb: 'Pick one of your open tickets. If it hits, it pays +50% profit.',
+    blurb: 'Pick one of your open tickets. If it hits, you win 50% more.',
     verb: 'Boost it',
   },
   jinx: {
     emoji: '🍌', name: 'Jinx', color: 'var(--jinx)', target: 'other-ticket',
-    blurb: "Stick it on a friend's open ticket. If it hits, you skim 25% of their profit.",
+    blurb: "Stick it on a friend's open ticket. If it hits, you sneak off with 25% of their winnings.",
     verb: 'Throw the banana',
   },
   freeze: {
@@ -39,8 +39,8 @@ export const ITEMS = {
 
 // What the golden version of each item does (from a Golden box: 5 right calls in a row).
 export const GOLDEN = {
-  boost: { blurb: 'Pick one of your open tickets. If it hits, profit is doubled (+100%).', verb: 'Golden boost it' },
-  jinx: { blurb: "Stick it on a friend's open ticket. If it hits, you skim 50% of their profit.", verb: 'Throw the golden banana' },
+  boost: { blurb: 'Pick one of your open tickets. If it hits, you win double.', verb: 'Golden boost it' },
+  jinx: { blurb: "Stick it on a friend's open ticket. If it hits, you sneak off with half their winnings.", verb: 'Throw the golden banana' },
   freeze: { blurb: "Freeze a friend for 6 minutes. They can't bet or answer Quick Calls.", verb: 'Deep freeze them' },
   shell: { blurb: 'Hits whoever is in 1st (besides you) for 20% of their bankroll, straight through any Shield.', verb: 'Launch the golden shell' },
   shield: { blurb: 'Blocks the next 2 items anyone throws at you.', verb: 'Raise the golden shield' },

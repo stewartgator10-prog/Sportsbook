@@ -334,7 +334,11 @@ export default function Board({ sports, games, markets, selected, onPick, demo, 
       (g) => sports.includes(g.sport_key) && !g.completed && new Date(g.commence_time).getTime() > now - 5 * 3600_000 && onSlate(room, g),
     );
     const hasReal = new Set(all.filter((g) => !g.is_demo).map((g) => g.sport_key));
-    return all.filter((g) => !(g.is_demo && hasReal.has(g.sport_key))).sort((a, b) => new Date(a.commence_time) - new Date(b.commence_time));
+    // Football first: on a football night that's the game everyone's on the couch for.
+    const prio = (g) => (g.sport_key === 'americanfootball_nfl' ? 0 : g.sport_key === 'americanfootball_ncaaf' ? 1 : 2);
+    return all
+      .filter((g) => !(g.is_demo && hasReal.has(g.sport_key)))
+      .sort((a, b) => prio(a) - prio(b) || new Date(a.commence_time) - new Date(b.commence_time));
   }, [games, sports, now, room]);
   const list = slate.filter((g) => sport === 'all' || g.sport_key === sport);
   const sportsOn = sports.filter((k) => slate.some((g) => g.sport_key === k)); // no chips for sports with nothing tonight

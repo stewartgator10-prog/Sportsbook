@@ -3,7 +3,12 @@
 import { amToDec } from './format.js';
 import { splitTeam } from './teams.js';
 
-export const nick = (team, sportKey = '') => splitTeam(team, sportKey).main || team;
+// "Milwaukee Bucks" → "Milwaukee": the money is called Bucks, so "Bucks win · 50 → 302" would read wrong.
+const CLASHES = new Set(['Bucks']);
+export const nick = (team, sportKey = '') => {
+  const { main, sub } = splitTeam(team, sportKey);
+  return (CLASHES.has(main) && sub ? sub : main) || team;
+};
 
 const whole = (n) => Math.round(Number(n) || 0);
 // "Bet 10 → get 26 back": what a stake returns if the pick hits (stake included).
@@ -95,7 +100,7 @@ export function partyWords(text, pro = false) {
   for (const [a, b] of PARTY) out = out.replace(a, b);
   if (!pro) {
     // "lost 40 on Los Angeles Chargers ML." → "lost 40 on Chargers to win."
-    out = out.replace(/ on ((?:[A-Z][\w.'&-]* ?)+) ML\b/g, (m, team) => ` on ${team.trim().split(' ').slice(-1)[0]} to win`);
+    out = out.replace(/ on ((?:[A-Z][\w.'&-]* ?)+) ML\b/g, (m, team) => ` on ${nick(team.trim())} to win`);
     out = out.replace(/ (\d+)-leg (?:live )?(?:SGP\+?|parlay)( at [+-]\d+)?/g, (m, n) => ` ${n}-pick ticket`);
   }
   return out;

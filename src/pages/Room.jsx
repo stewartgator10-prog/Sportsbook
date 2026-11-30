@@ -11,6 +11,8 @@ import { fmtBucks } from '../lib/format.js';
 import { LIVE_RESETS, LIVE_SPORTS } from '../lib/sports.js';
 import { onSlate } from '../lib/day.js';
 import { PROP_MARKETS } from '../lib/props.js';
+import { nick } from '../lib/plain.js';
+import Explainer from '../components/Explainer.jsx';
 import { CHARACTERS } from '../lib/characters.js';
 import Track from '../components/Track.jsx';
 import Board, { PropCard } from '../components/Board.jsx';
@@ -167,6 +169,7 @@ export default function Room() {
 
   // First time this device sits down in a room: walk them through it.
   const [tutOpen, setTutOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const roomOpenNow = r.room?.status === 'open';
   useEffect(() => {
     if (me?.id && roomOpenNow && !tutorialSeen()) setTutOpen(true);
@@ -494,7 +497,7 @@ export default function Room() {
         <button type="button" className="room-code" onClick={shareInvite} aria-label={`Room code ${r.room.code}. Share invite`}>
           {r.room.code}
         </button>
-        <button type="button" className="help-btn" onClick={() => setTutOpen(true)} aria-label="How to play">
+        <button type="button" className="help-btn" onClick={() => setHelpOpen(true)} aria-label="How picks work">
           ?
         </button>
         {me && (
@@ -502,7 +505,10 @@ export default function Room() {
             <Avatar avatar={me.avatar} size={40} frozen={frozen} shielded={me.shielded} onFire={me.streak >= 3} react={moods[me.id]} />
             <span className="me-bank">
               <b>{fmtBucks(me.bankroll)}</b>
-              <small>Bucks{me.streak > 0 ? `, ${me.streak} streak 🔥` : ''}</small>
+              <small>
+                Bucks{pendingByPlayer[me.id] > 0 ? ` + ${fmtBucks(pendingByPlayer[me.id])} in play` : ''}
+                {me.streak > 0 ? `, ${me.streak} streak 🔥` : ''}
+              </small>
             </span>
           </span>
         )}
@@ -618,7 +624,25 @@ export default function Room() {
       </nav>
 
       {me && <HitFlash react={moods[me.id]} frozenUntil={me.frozen_until} now={now} />}
-      <Tutorial open={tutOpen} onClose={(done) => { setTutOpen(false); if (done === 'play' && myTickets.length === 0) setTab('board'); }} room={r.room} avatar={me?.avatar} bank={r.room.starting_bank} />
+      <Tutorial
+        open={tutOpen}
+        onClose={(done) => {
+          setTutOpen(false);
+          if (done === 'play' && myTickets.length === 0) setTab('board');
+        }}
+        room={r.room}
+        endLabel={r.room.end_game_id && games[r.room.end_game_id] ? `${nick(games[r.room.end_game_id].away_team, games[r.room.end_game_id].sport_key)} @ ${nick(games[r.room.end_game_id].home_team, games[r.room.end_game_id].sport_key)}` : null}
+        avatar={me?.avatar}
+        bank={r.room.starting_bank}
+      />
+      <Explainer
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        onReplay={() => {
+          setHelpOpen(false);
+          setTutOpen(true);
+        }}
+      />
     </div>
   );
 }

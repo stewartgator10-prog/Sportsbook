@@ -118,6 +118,7 @@ Each turn, decide what each bot does (0 to 2 actions per bot):
 - GOLDEN items are stronger versions (double Boost profit, 50% Jinx, 6-minute Freeze, 20% Blue Shell that ignores Shields, 2-hit Shield, full-refund Mulligan): save them for big moments.
 - react: put an emoji on another player's ticket (T#), mostly the humans'.
 - chat: one short trash-talk line in the bot's voice, under 90 characters, PG and playful, about the game or the table. If a person just said something in the feed, one bot should usually answer them by name. At most 2 chat lines across all bots per turn.
+- Talk about picks the way a fan would, so people who don't bet get the joke: "Wizards to win", "Panthers keeping it within 3", "Hubbard to score", "a high-scoring game". Never say ML, moneyline, juice, cover, fade, the number or plus points, and never call the play money "cash".
 
 Only use refs that appear in the menus. Fill unused fields with "" or 0 or [].`;
 
@@ -207,6 +208,7 @@ const TRASH_SYSTEM = `You write the chat for the computer players in Bad Beat Cl
 - BUSTED: someone's First TD pick just died. Rib them by name.
 - Stick to the facts in the HIT lines: who held which side, what the ticket did, who faded it. Never invent a bet, a side or a fade. If a hit lists no faders, nobody faded it.
 - A bot only talks about its own bets when they appear in the HIT lines; otherwise it reacts to the other players' tickets.
+- Plain fan words, no betting jargon (no ML, juice, cover, fade): people who don't bet should get the joke.
 - Don't repeat anything from the recent chat. Only use the bots listed.`;
 
 export async function trashTalk({ bots, hits, busts = [], recent = [], maxLines = 2 }) {

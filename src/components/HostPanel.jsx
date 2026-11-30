@@ -760,7 +760,7 @@ export default function HostPanel({ seat, room, calls, answers, markets, games, 
       <VoidHost seat={seat} bets={bets} legs={legs} players={players} games={games} />
       <section className="host-card danger">
         <h3>🏁 End the night</h3>
-        <p className="muted">Open tickets are refunded and the biggest bankroll is crowned. This can't be undone.</p>
+        <p className="muted">Open tickets are refunded and whoever has the most Bucks is crowned. This can't be undone.</p>
         <button
           type="button"
           className="btn btn-danger"

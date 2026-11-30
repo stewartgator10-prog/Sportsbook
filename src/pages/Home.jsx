@@ -247,7 +247,7 @@ export default function Home() {
                 <b>Bet, call and throw.</b> Back real games, answer 60-second Quick Calls, and fire Blue Shells and bananas at whoever is winning.
               </li>
               <li>
-                <b>Beat the clock.</b> The host sets the game length. Biggest bankroll at the final whistle takes the night.
+                <b>Beat the clock.</b> The host sets the game length. Most Bucks at the final whistle takes the night.
               </li>
             </ol>
             <p className="fine">Play money only. No deposits, no cash-outs, no prizes.</p>

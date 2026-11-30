@@ -17,14 +17,14 @@ const markSeen = () => {
   }
 };
 
-function lengthLine(room) {
+function lengthLine(room, endLabel) {
   if (room?.length_minutes) return `This game runs ${fmtLength(room.length_minutes)}.`;
-  if (room?.end_game_id) return 'This game runs until the featured game goes final.';
+  if (room?.end_game_id) return `The night ends when ${endLabel || 'tonight’s last game'} goes final.`;
   return 'The host ends the night when the games are done.';
 }
 
 // A five-card walkthrough the first time someone sits down in a room: why you're here and how it works.
-export default function Tutorial({ open, onClose, room, avatar = 'goat', bank }) {
+export default function Tutorial({ open, onClose, room, avatar = 'goat', bank, endLabel = null }) {
   const [step, setStep] = useState(0);
   useEffect(() => {
     if (open) setStep(0);
@@ -91,7 +91,7 @@ export default function Tutorial({ open, onClose, room, avatar = 'goat', bank })
       title: 'Win the night',
       body: (
         <>
-          <p>The <b>Track</b> is the race: the leader runs out front. {lengthLine(room)}</p>
+          <p>The <b>Track</b> is the race: the leader runs out front. {lengthLine(room, endLabel)}</p>
           <p className="tut-pro">For the bettors: switch the Board to <b>Pro odds</b> for spreads, parlays and live betting.</p>
         </>
       ),

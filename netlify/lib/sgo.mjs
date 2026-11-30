@@ -91,13 +91,21 @@ export function matchSgoEvent(events, game) {
   return null;
 }
 
-// Consensus odds come back as averages (+1074, +5739) that no book would hang. Snap them to
-// the steps a real sportsbook ladder uses: +105, +110 … +750, +800 … +1100, +2000, +6000.
+// Consensus odds come back as averages (+1074, +5739) that no book would hang. Snap them to a
+// real sportsbook ladder, always toward the house: plus prices round down (pay a bit less),
+// minus prices round further from even (cost a bit more), never in the bettor's favor.
+const LONG = [2000, 2200, 2500, 2800, 3000, 3500, 4000, 4500, 5000, 6000, 7000, 7500, 8000, 9000, 10000, 12500, 15000, 20000, 25000, 50000];
+const stepFor = (a) => (a < 300 ? 5 : a < 500 ? 10 : a < 1000 ? 25 : 100);
 export function ladder(n) {
   const a = Math.abs(n);
-  const step = a <= 300 ? 5 : a <= 500 ? 10 : a <= 1000 ? 25 : a <= 2000 ? 100 : a <= 5000 ? 500 : 1000;
-  const r = Math.round(a / step) * step;
-  return Math.sign(n) * Math.max(100, r);
+  if (n > 0) {
+    if (a >= 2000) return [...LONG].reverse().find((x) => x <= a) ?? 2000;
+    const st = stepFor(a);
+    return Math.max(100, Math.floor(a / st) * st);
+  }
+  if (a >= 2000) return -(LONG.find((x) => x >= a) ?? 50000);
+  const st = stepFor(a);
+  return -Math.ceil(a / st) * st;
 }
 const price = (s) => {
   const n = parseInt(String(s || '').replace('+', ''), 10);

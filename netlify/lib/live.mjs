@@ -7,7 +7,8 @@ import { findSgoEvent, hasSgo, parseOuProps, parseTdProps, vetProps } from './sg
 
 export const WINDOW_SECONDS = 90;
 const REUSE_MS = 20_000; // another window refreshed this game this recently: reuse, no credits
-const TURNOVER = /interception|fumble recovery \(opponent\)|muffed punt recovery \(opponent\)|blocked|safety/i;
+// Possession changes and kicking swings move a live line like a score does.
+const TURNOVER = /interception|fumble recovery \(opponent\)|muffed punt recovery \(opponent\)|blocked|safety|field goal missed|missed field goal|turnover on downs/i;
 
 const article = (s) => (/^[aeiou]/i.test(s) ? 'an' : 'a');
 
@@ -25,12 +26,13 @@ export function lineMover(plays, oddsAt, placedAt) {
   );
 }
 
-// A 20+ yard gain from scrimmage moves a live line as much as a score does (kicks don't count).
-const KICKS = /kickoff|punt|field goal|extra point|timeout|end of/i;
-export const bigPlay = (p) => Number(p.statYardage) >= 20 && !p.isPenalty && !KICKS.test(p.type?.text || '');
+// A 20+ yard gain from scrimmage, or a 20+ yard penalty, moves a live line as much as a score
+// does. Kickoffs and punts don't count (their yardage is the kick, not a swing).
+const KICKS = /kickoff|punt|field goal good|extra point|timeout|end of/i;
+export const bigPlay = (p) => Number(p.statYardage) >= 20 && !KICKS.test(p.type?.text || '');
 
 export function moverReason(p) {
-  if (!p.scoringPlay && !p.isTurnover && !TURNOVER.test(p.type?.text || '') && bigPlay(p)) return `a ${p.statYardage}-yard gain`;
+  if (!p.scoringPlay && !p.isTurnover && !TURNOVER.test(p.type?.text || '') && bigPlay(p)) return p.isPenalty ? `a ${p.statYardage}-yard penalty` : `a ${p.statYardage}-yard gain`;
   const what = (p.type?.text || 'big play').toLowerCase();
   return `${article(what)} ${what}`;
 }

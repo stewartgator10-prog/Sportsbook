@@ -52,5 +52,10 @@ test('live: a 20+ yard gain voids a live leg priced before it; kicks and short g
   const m = lineMover(plays, at(0), at(40));
   assert.equal(m.statYardage, 38);
   assert.equal(moverReason(m), 'a 38-yard gain');
-  assert.equal(lineMover([{ wallclock: at(30), type: { text: 'Pass Reception' }, statYardage: 25, isPenalty: true }], at(0), at(40)), null);
+  assert.equal(lineMover([{ wallclock: at(30), type: { text: 'Penalty' }, statYardage: 10, isPenalty: true }], at(0), at(40)), null);
+  const pi = lineMover([{ wallclock: at(30), type: { text: 'Pass Interference' }, statYardage: 40, isPenalty: true }], at(0), at(40));
+  assert.equal(moverReason(pi), 'a 40-yard penalty');
+  const fg = lineMover([{ wallclock: at(30), type: { text: 'Field Goal Missed' }, statYardage: 0 }], at(0), at(40));
+  assert.equal(moverReason(fg), 'a field goal missed');
+  assert.ok(lineMover([{ wallclock: at(30), type: { text: 'Turnover on Downs' }, statYardage: 1 }], at(0), at(40)));
 });

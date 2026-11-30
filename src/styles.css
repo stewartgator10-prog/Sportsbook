@@ -1345,3 +1345,7 @@ body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--gr
 .slot.empty { display: grid; place-items: center; align-content: center; gap: 0; width: 54px; height: 54px; font-size: 1.3rem; color: var(--text); cursor: pointer; opacity: 0.85; }
 .slot.empty small { font-family: var(--body); font-size: 0.6rem; font-weight: 700; color: var(--muted); }
 @media (max-width: 720px) { .slot.empty { width: 54px; height: 54px; } }
+/* long plain labels: the small odds go on their own line instead of the corner */
+.pick-btn:not(.big) .pick-odds { position: static; display: block; }
+.lane-pinned { border-bottom: 2px dashed var(--gold); }
+.explain-replay { display: block; margin: 12px auto 0; }

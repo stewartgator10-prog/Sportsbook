@@ -14,6 +14,7 @@ test('plain words: game lines', () => {
   assert.equal(plainLeg({ market: 'totals', selection: 'Over', point: 6.5 }, 'icehockey_nhl'), '7+ total goals');
   assert.equal(plainLeg({ market: 'h2h', selection: 'Ohio State Buckeyes' }, 'americanfootball_ncaaf'), 'Ohio State win');
   assert.equal(proLeg({ market: 'spreads', selection: 'Carolina Panthers', point: 3.5 }, NFL), 'Panthers +3.5');
+  assert.equal(plainLeg({ market: 'h2h', selection: 'Milwaukee Bucks' }, 'basketball_nba'), 'Milwaukee win'); // not "Bucks win"
   assert.equal(proLeg({ market: 'h2h', selection: 'Carolina Panthers' }, NFL), 'Panthers moneyline');
 });
 
@@ -52,4 +53,13 @@ test('race: open picks count toward your standing, leader on top, you pinned in 
   const big = Array.from({ length: 8 }, (_, i) => ({ id: `p${i}`, bankroll: 1000 - i, created_at: String(i) }));
   assert.equal(laneOrder(big, {}, 'p7').lanes[0].id, 'p7'); // 8th place, pinned to the top
   assert.equal(laneOrder(big, {}, 'p2').lanes[0].id, 'p0'); // already on screen: plain race order
+});
+
+test('race: ties share a place, and you come first among the people you are tied with', async () => {
+  const { laneOrder, places } = await import('../src/lib/race.js');
+  const ps = ['a', 'b', 'c'].map((id, i) => ({ id, bankroll: 1000, created_at: String(i) }));
+  const pl = places(ps, {});
+  assert.deepEqual(Object.values(pl), [{ rank: 0, tied: true }, { rank: 0, tied: true }, { rank: 0, tied: true }]);
+  assert.equal(laneOrder(ps, {}, 'c').lanes[0].id, 'c');
+  assert.deepEqual(places([...ps, { id: 'd', bankroll: 900, created_at: '9' }], {}).d, { rank: 3, tied: false });
 });

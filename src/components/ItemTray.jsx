@@ -5,11 +5,13 @@ import { ITEMS, ITEM_KEYS, GOLDEN, itemTitle } from '../lib/items.js';
 import { fmtBucks } from '../lib/format.js';
 import { api } from '../lib/api.js';
 import { useToast } from './Toasts.jsx';
+import { getPro, plainLeg } from '../lib/plain.js';
 
 function ticketLabel(bet, legs) {
   const l = legs[bet.id] || [];
-  if (l.length === 1) return l[0].label;
-  return `${l.length}-leg parlay (${l.map((x) => x.label).join(', ')})`;
+  const words = (x) => (getPro() ? x.label : plainLeg(x));
+  if (l.length === 1) return words(l[0]);
+  return `${l.length} picks (${l.map(words).join(', ')})`;
 }
 
 // Three Mario Kart style item slots. New items spin like a roulette before landing.

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import Avatar from './Avatar.jsx';
 import { fmtBucks } from '../lib/format.js';
 import { ITEMS } from '../lib/items.js';
-import { laneOrder, standing } from '../lib/race.js';
+import { laneOrder, places, standing } from '../lib/race.js';
 
 const ORDINAL = ['1st', '2nd', '3rd'];
 const ord = (n) => ORDINAL[n] || `${n + 1}th`;
@@ -10,8 +10,8 @@ const ord = (n) => ORDINAL[n] || `${n + 1}th`;
 // The race: one lane per player (join order keeps lanes stable), characters slide
 // toward the finish flag as their bankroll grows. Thrown items fly lane to lane.
 export default function Track({ players, room, online, moods, projectiles, clearShot, meId, pending, big = false }) {
-  const { ranked, lanes } = laneOrder(players, pending, meId);
-  const rankOf = Object.fromEntries(ranked.map((p, i) => [p.id, i]));
+  const { lanes, pinned } = laneOrder(players, pending, meId);
+  const place = places(players, pending);
   const vals = players.map((p) => standing(p, pending));
   const min = Math.min(...vals);
   const max = Math.max(...vals);
@@ -47,12 +47,12 @@ export default function Track({ players, room, online, moods, projectiles, clear
       <div className="track-start" aria-hidden="true" />
       <ol className="track-lanes" aria-label="Standings">
         {lanes.map((p) => {
-          const r = rankOf[p.id];
+          const r = place[p.id].rank;
           const asleep = !p.is_bot && !online.has(p.id);
           const frozen = p.frozen_until && new Date(p.frozen_until).getTime() > now;
           const delta = standing(p, pending) - Number(room.starting_bank);
           return (
-            <li key={p.id} className={`lane ${p.id === meId ? 'lane-me' : ''}`}>
+            <li key={p.id} className={`lane ${p.id === meId ? 'lane-me' : ''} ${pinned === p.id ? 'lane-pinned' : ''}`}>
               <div className="lane-runner" style={{ transform: `translateX(${xOf(p)}px)` }}>
                 <Avatar
                   avatar={p.avatar}
@@ -69,7 +69,10 @@ export default function Track({ players, room, online, moods, projectiles, clear
                 className={`lane-tag ${pos(p) > 0.5 ? 'tag-left' : ''}`}
                 style={{ width: tagW, transform: `translateX(${pos(p) > 0.5 ? Math.max(0, xOf(p) - tagW - 4) : xOf(p) + size + 6}px)` }}
               >
-                <span className={`rank rank-${r}`}>{ord(r)}</span>
+                <span className={`rank rank-${r}`}>
+                  {place[p.id].tied ? 'T-' : ''}
+                  {ord(r)}
+                </span>
                 <span className="lane-name">
                   {p.nickname}
                   {p.is_bot && <span className="bot-tag" aria-label="computer player"> 🤖</span>}

@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
 
 // "What do the numbers mean?": the betting words, translated, with football examples.
-export default function Explainer({ open, onClose }) {
+export default function Explainer({ open, onClose, onReplay = null }) {
   if (!open) return null;
   return createPortal(
     <div className="tut-backdrop" role="dialog" aria-modal="true" aria-labelledby="explain-title" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -17,7 +17,7 @@ export default function Explainer({ open, onClose }) {
           <dd>Put in 10 Bucks, get 26 back if you&apos;re right. Underdogs pay more, favorites pay less, so a long shot can jump you up the race.</dd>
           <dt>📏 Win by how much?</dt>
           <dd>
-            “Bucs win by 4+” only counts if they win by 4 or more. “Panthers win, or lose by 3 or less” also counts if the Panthers keep it close. Bettors call this the <i>spread</i>
+            “Bucs win by 4+” only counts if they win by 4 or more. “Panthers win, or lose by 3 or less” also counts if the Panthers keep it close. Bettors call this the <i>spread</i>{' '}
             (Bucs −3.5 / Panthers +3.5).
           </dd>
           <dt>🔥 High or low scoring?</dt>
@@ -33,6 +33,11 @@ export default function Explainer({ open, onClose }) {
         <button type="button" className="btn btn-go big" onClick={onClose}>
           Got it
         </button>
+        {onReplay && (
+          <button type="button" className="link explain-replay" onClick={onReplay}>
+            ▶ Replay the quick walkthrough
+          </button>
+        )}
       </div>
     </div>,
     document.body,
