@@ -11,7 +11,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { anthropicKey, oddsKey } from './env.mjs';
-import { ESPN_PATHS, etDate, fetchScoreboard, fetchSummary, fetchSummaryJson, firstTouchdownScorer, matchEvent, norm } from './espn.mjs';
+import { ESPN_PATHS, etDate, fetchScoreboard, fetchSummary, fetchSummaryJson, firstTouchdownScorer, matchEvent, norm, personKey } from './espn.mjs';
 import { readLive } from './calls.mjs';
 import { fetchEventById, fetchEventsInWindow, hasSgo, matchSgoEvent, parseResult } from './sgo.mjs';
 
@@ -331,12 +331,21 @@ export const OU_MARKETS = {
   player_rush_yds: { cat: 'rushing', label: 'YDS', what: 'rushing yards' },
   player_rec_yds: { cat: 'receiving', label: 'YDS', what: 'receiving yards' },
 };
-const playerKey = (s) => norm(String(s || '').replace(/\b(jr|sr|ii|iii|iv|v)\.?$/i, ''));
+const playerKey = personKey;
 
 // "Baker Mayfield Over 203.5 passing yds" → the player's name
 export const nameFromLabel = (label) => String(label || '').split(/ (?:Over|Under) /)[0];
 
 // → { status: 'won' | 'lost' | 'void', value, reason } (void when the player never shows up in the box score)
+// Did this player take part? Out on ESPN's injury report, or nowhere in the box score → no.
+export function didNotPlay(L, name) {
+  const key = playerKey(name);
+  const st = L.injuries?.[key];
+  if (st && /^(out|injured reserve|suspended)/i.test(st)) return `${name} was ${st.toLowerCase()}`;
+  if (!L.players.some((p) => playerKey(p.name) === key)) return `${name} has no stats in the box score`;
+  return null;
+}
+
 export function gradeStat(players, market, name, side, line) {
   const m = OU_MARKETS[market];
   const key = playerKey(name);
@@ -353,7 +362,7 @@ export async function statPass(sb, result) {
   const { data: legs } = await sb
     .from('bbc_bet_legs')
     .select('game_id, market, selection, point, label, bbc_games!inner(id, sport_key, espn_event_id, completed)')
-    .in('market', Object.keys(OU_MARKETS))
+    .in('market', [...Object.keys(OU_MARKETS), 'player_td', 'player_first_td'])
     .eq('status', 'pending')
     .eq('bbc_games.completed', true)
     .limit(500);
@@ -371,8 +380,10 @@ export async function statPass(sb, result) {
         const k = `${l.market}|${l.selection}`;
         if (done.has(k)) continue;
         done.add(k);
-        const side = l.selection.split('|')[1];
-        const r = gradeStat(L.players, l.market, nameFromLabel(l.label), side, Number(l.point));
+        const name = l.market === 'player_td' || l.market === 'player_first_td' ? l.label.replace(/ (anytime|first) TD$/, '') : nameFromLabel(l.label);
+        const dnp = didNotPlay(L, name);
+        if (!OU_MARKETS[l.market] && !dnp) continue; // TD props for players who played: graded from the play-by-play as before
+        const r = dnp ? { status: 'void', reason: `Refunded: ${dnp}` } : gradeStat(L.players, l.market, name, l.selection.split('|')[1], Number(l.point));
         await sb.rpc('bbc_ai_grade_player', {
           p_game: gameId, p_market: l.market, p_selection: l.selection, p_status: r.status,
           p_suggestion: { outcome: r.status, confidence: 'high', reason: r.reason, source: 'espn', at: new Date().toISOString() }, p_auto: true,

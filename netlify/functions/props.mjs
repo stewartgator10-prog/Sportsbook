@@ -4,7 +4,9 @@
 import { adminClient, json } from '../lib/server.mjs';
 import { oddsKey } from '../lib/env.mjs';
 import { norm } from '../lib/espn.mjs';
-import { findSgoEvent, hasSgo, parseOuProps, parseTdProps } from '../lib/sgo.mjs';
+import { findSgoEvent, hasSgo, parseOuProps, parseTdProps, vetProps } from '../lib/sgo.mjs';
+import { ensureEspnId } from '../lib/calls.mjs';
+import { fetchSummaryJson, injuryReport } from '../lib/espn.mjs';
 
 const TTL_MS = 2 * 3600_000;
 const SPORTS = new Set(['americanfootball_nfl']);
@@ -86,6 +88,13 @@ export default async (req) => {
     }
   }
   if (!props) return json({ ok: false, props: game.props, error: 'No player props are posted for this game yet.', detail: errors });
+  // Drop players ESPN's game-day injury report has out; tag questionable / doubtful ones.
+  try {
+    const espnId = await ensureEspnId(sb, game);
+    if (espnId) props = vetProps(props, injuryReport(await fetchSummaryJson(game.sport_key, espnId)));
+  } catch (e) {
+    console.error('injury report', game.id, e.message);
+  }
   props.updated_at = new Date().toISOString();
   await sb.from('bbc_games').update({ props }).eq('id', game.id);
   return json({ ok: true, props });

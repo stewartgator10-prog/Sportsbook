@@ -6,6 +6,115 @@ import { useToast } from './Toasts.jsx';
 import { LENGTHS, fmtLength } from './LengthPicker.jsx';
 import { PROP_TYPES, ALL_PROP_KEYS, enabledProps, hasGameOverride } from '../lib/props.js';
 
+const PLAYER_MARKETS = new Set(['player_td', 'player_first_td', 'player_pass_tds', 'player_pass_yds', 'player_rush_yds', 'player_rec_yds']);
+const propPlayerName = (label) => String(label).replace(/ (Over|Under) .*$| (anytime|first) TD$/, '');
+
+// The host's undo button for bad lines: void every open pick on a player who isn't playing,
+// one leg of a ticket (the rest rides on), or a whole ticket (stake refunded).
+function VoidHost({ seat, bets, legs, players, games }) {
+  const [busy, run] = useAction();
+  const [open, setOpen] = useState(false);
+  const pending = Object.values(bets).filter((b) => b.status === 'pending').sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  const legsOf = (id) => Object.values(legs).filter((l) => l.bet_id === id);
+  const byPlayer = {};
+  for (const l of Object.values(legs)) {
+    if (l.status !== 'pending' || !PLAYER_MARKETS.has(l.market)) continue;
+    const pid = String(l.selection).split('|')[0];
+    const k = `${l.game_id}|${pid}`;
+    (byPlayer[k] ||= { game: l.game_id, pid, name: propPlayerName(l.label), n: 0 }).n += 1;
+  }
+  const ask = (what) => window.prompt(`Void ${what}? Add a reason for the feed:`, "Didn't play");
+  const short = (id) => {
+    const g = games[id];
+    return g ? `${g.away_team.split(' ').slice(-1)[0]} @ ${g.home_team.split(' ').slice(-1)[0]}` : '';
+  };
+  if (!pending.length) return null;
+  return (
+    <section className="host-card">
+      <h3>🧹 Void bets</h3>
+      <p className="muted">Player ruled out, or a line that shouldn&apos;t have been up? Void it and the Bucks go back. Players who never take the field are refunded automatically at the final too.</p>
+      {Object.keys(byPlayer).length > 0 && (
+        <>
+          <p className="host-sub">Player props riding</p>
+          <ul className="void-list">
+            {Object.values(byPlayer).map((p) => (
+              <li key={`${p.game}|${p.pid}`}>
+                <span>
+                  <b>{p.name}</b>
+                  <small>
+                    {short(p.game)} · {p.n} open pick{p.n === 1 ? '' : 's'}
+                  </small>
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    const why = ask(`every open bet on ${p.name}`);
+                    if (why !== null) run(() => api.hostVoidPlayer(seat, p.game, p.pid, why), `Voided ${p.name} 🧹`);
+                  }}
+                >
+                  Void all
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <button type="button" className="link" onClick={() => setOpen(!open)}>
+        {open ? 'Hide open tickets' : `Open tickets (${pending.length})`}
+      </button>
+      {open && (
+        <ul className="void-tickets">
+          {pending.slice(0, 30).map((b) => {
+            const ls = legsOf(b.id);
+            return (
+              <li key={b.id}>
+                <header>
+                  <b>{players[b.player_id]?.nickname || 'Someone'}</b> · {b.stake} Bucks · {ls.length > 1 ? `${ls.length}-leg` : 'single'}
+                  <button
+                    type="button"
+                    className="link danger"
+                    disabled={busy}
+                    onClick={() => {
+                      const why = ask(`${players[b.player_id]?.nickname}'s whole ticket`);
+                      if (why !== null) run(() => api.hostVoidTicket(seat, b.id, why), 'Ticket voided, stake refunded 🧹');
+                    }}
+                  >
+                    Void ticket
+                  </button>
+                </header>
+                <ul>
+                  {ls.map((l) => (
+                    <li key={l.id} className={`leg-${l.status}`}>
+                      <span>{l.label}</span>
+                      {l.status === 'pending' && ls.length > 1 ? (
+                        <button
+                          type="button"
+                          className="link"
+                          disabled={busy}
+                          onClick={() => {
+                            const why = ask(l.label);
+                            if (why !== null) run(() => api.hostVoidLeg(seat, l.id, why), 'Leg voided 🧹');
+                          }}
+                        >
+                          Void
+                        </button>
+                      ) : (
+                        <small>{l.status}</small>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 // Which player props the room offers: a room-wide default, and per-game picks that override it.
 function PlayerPropsHost({ seat, room, games }) {
   const [busy, run] = useAction();
@@ -638,6 +747,7 @@ export default function HostPanel({ seat, room, calls, answers, markets, games, 
       <BotsHost seat={seat} players={players} />
       <PropsHost seat={seat} markets={markets} games={slate} events={events} />
       <GradeHost seat={seat} legs={legs} bets={bets} players={players} games={games} />
+      <VoidHost seat={seat} bets={bets} legs={legs} players={players} games={games} />
       <section className="host-card danger">
         <h3>🏁 End the night</h3>
         <p className="muted">Open tickets are refunded and the biggest bankroll is crowned. This can't be undone.</p>

@@ -43,3 +43,28 @@ test('a game uses its own prop picks, otherwise the room default', () => {
   assert.deepEqual([...enabledProps(room, 'g2')], ['rush_yds']);
   assert.equal(enabledProps({}, 'g1').size, 6);
 });
+
+import { parseTdProps, vetProps } from '../netlify/lib/sgo.mjs';
+import { didNotPlay } from '../netlify/lib/grading.mjs';
+
+test('players on injured reserve get no lines; questionable ones are tagged', () => {
+  const game = { home_team: 'Tampa Bay Buccaneers', away_team: 'Carolina Panthers' };
+  const td = parseTdProps(sgo, game);
+  const fresh = parseOuProps(sgo, game);
+  const names = [...td.anytime, ...td.first, ...Object.values(fresh).flat()].map((p) => p.name);
+  for (const hurt of ['Jalen McMillan', 'Jonathon Brooks']) assert.ok(!names.includes(hurt), `${hurt} is on IR`);
+  assert.ok(td.anytime.length > 10, 'healthy players still have lines');
+});
+
+test("ESPN's injury report drops players who are out and tags the questionable ones", () => {
+  const props = { anytime: [{ id: 'a', name: 'Joe Burrow', price: 400 }, { id: 'b', name: 'Zach Wilson', price: 900 }], first: [], ou: { pass_yds: [{ id: 'b', name: 'Zach Wilson', line: 150.5 }] } };
+  const v = vetProps(props, { joeburrow: 'Questionable', zachwilson: 'Out' });
+  assert.deepEqual(v.anytime.map((p) => [p.name, p.injury]), [['Joe Burrow', 'Q']]);
+  assert.equal(v.ou.pass_yds.length, 0);
+});
+
+test('props on someone who never played are refunded at grading', () => {
+  assert.equal(didNotPlay(L, 'Caleb Williams'), null);
+  assert.match(didNotPlay(L, 'Somebody Else'), /no stats/);
+  assert.match(didNotPlay({ ...L, injuries: { calebwilliams: 'Out' } }, 'Caleb Williams'), /was out/);
+});

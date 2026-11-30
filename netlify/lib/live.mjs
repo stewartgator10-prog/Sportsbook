@@ -3,7 +3,7 @@
 import { fetchEventOdds, mapOddsEvent } from './server.mjs';
 import { ensureEspnId, readLive } from './calls.mjs';
 import { fetchSummaryJson, norm, scorerFromText } from './espn.mjs';
-import { findSgoEvent, hasSgo, parseOuProps, parseTdProps } from './sgo.mjs';
+import { findSgoEvent, hasSgo, parseOuProps, parseTdProps, vetProps } from './sgo.mjs';
 
 export const WINDOW_SECONDS = 90;
 const REUSE_MS = 20_000; // another window refreshed this game this recently: reuse, no credits
@@ -42,11 +42,14 @@ export function liveTdProps(event, game, L) {
       .map(norm),
   );
   const anyTd = (L?.scoring || []).some((s) => /touchdown/i.test(s.type));
-  return {
-    anytime: props.anytime.filter((p) => !scored.has(norm(p.name))),
-    first: anyTd ? [] : props.first,
-    ou: parseOuProps(event, game), // live over/under lines, as the books post them
-  };
+  return vetProps(
+    {
+      anytime: props.anytime.filter((p) => !scored.has(norm(p.name))),
+      first: anyTd ? [] : props.first,
+      ou: parseOuProps(event, game), // live over/under lines, as the books post them
+    },
+    L?.injuries,
+  );
 }
 
 export async function openLiveWindow(sb, { playerId, secret, gameId }) {

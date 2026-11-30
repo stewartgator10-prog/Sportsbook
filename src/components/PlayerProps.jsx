@@ -135,6 +135,7 @@ export default function PlayerProps({ game, room, selected, onPick, liveOpen = f
             <div className="pp-row" key={r.id}>
               <span className="pp-name">
                 {r.name}
+                {r.injury && <em className={`inj inj-${r.injury}`} title={r.injury === 'Q' ? 'Questionable' : 'Doubtful'}>{r.injury}</em>}
                 {r.team && <small>{teamName(r.team).split(' ').slice(-1)[0]}</small>}
               </span>
               {['anytime', 'first'].map((k) =>
@@ -159,6 +160,7 @@ export default function PlayerProps({ game, room, selected, onPick, liveOpen = f
                   <div className="pp-row" key={p.id}>
                     <span className="pp-name">
                       {p.name}
+                      {p.injury && <em className={`inj inj-${p.injury}`} title={p.injury === 'Q' ? 'Questionable' : 'Doubtful'}>{p.injury}</em>}
                       {p.team && <small>{teamName(p.team).split(' ').slice(-1)[0]}</small>}
                     </span>
                     {btn(ouLeg(game, t, p, 'over'), `O ${p.line}`)}
@@ -170,6 +172,7 @@ export default function PlayerProps({ game, room, selected, onPick, liveOpen = f
           ))}
 
       {isStarted && liveOpen && <p className="pp-foot live">🔴 Live lines. Players who already scored are off the TD board{(props.first || []).length ? '' : ', and First TD is closed'}.</p>}
+      <p className="pp-foot">Players on injured reserve or ruled out don’t get lines. Q = questionable, D = doubtful.</p>
       {props.updated_at && <p className="pp-foot">Odds via {props.source === 'odds_api' ? 'The Odds API' : 'Sports Game Odds'}. Graded from the official box score and play-by-play.</p>}
     </section>
   );

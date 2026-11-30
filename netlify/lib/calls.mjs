@@ -3,7 +3,7 @@
 //   drive — "How does this drive end?" 45 s; settled when ESPN logs the drive result
 //   recap — trivia about what just happened, 30 s; the answer is known at posting, stored server-side
 //   stat  — full-game over/unders and head-to-heads, 2 min; settled from the final box score
-import { etDate, fetchScoreboard, fetchSummaryJson, matchEvent, scorerFromText } from './espn.mjs';
+import { etDate, fetchScoreboard, fetchSummaryJson, injuryReport, matchEvent, scorerFromText } from './espn.mjs';
 
 export const AUTO_SPORTS = new Set(['americanfootball_nfl', 'americanfootball_ncaaf']);
 const WINDOWS = { snap: 20, drive: 45, recap: 30, stat: 120 };
@@ -73,6 +73,7 @@ export function readLive(json) {
     scoring: (json?.scoringPlays || []).map((p) => ({ type: p.scoringType?.name || '', text: p.text, team: p.team?.displayName })),
     teamStats,
     players,
+    injuries: injuryReport(json),
   };
 }
 

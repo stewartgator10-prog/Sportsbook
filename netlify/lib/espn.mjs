@@ -21,6 +21,19 @@ export const norm = (s) =>
     .replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9]/g, '');
 
+// Player names across feeds: ignore punctuation and suffixes ("Luther Burden III" = "Luther Burden").
+export const personKey = (s) => norm(String(s || '').replace(/\s+(jr|sr|ii|iii|iv|v)\.?$/i, ''));
+
+// ESPN's game-day injury report → { personKey: 'Out' | 'Questionable' | … }
+export function injuryReport(summary) {
+  const out = {};
+  for (const t of summary?.injuries || []) for (const i of t.injuries || []) {
+    const name = i.athlete?.displayName;
+    if (name) out[personKey(name)] = i.status || i.type?.description || '';
+  }
+  return out;
+}
+
 // ESPN's `dates=` uses the US Eastern calendar day.
 export const etDate = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).replace(/-/g, '');
 

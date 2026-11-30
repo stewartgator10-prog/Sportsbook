@@ -2,7 +2,39 @@
 // Plan limits matter: each event returned counts against a monthly allowance,
 // so callers fetch one game (or one time slot) at a time and cache the event IDs.
 import { sgoKey } from './env.mjs';
-import { norm } from './espn.mjs';
+import { norm, personKey } from './espn.mjs';
+
+// Players who won't play: injured reserve, out, suspended, PUP / NFI lists. Questionable and
+// doubtful players keep their lines with a tag.
+const OUT = /^(ir|out|inactive|suspended|suspension|pup|nfi|reserve|injured)/i;
+function availability(pl) {
+  const s = String(pl?.status || '');
+  if (OUT.test(s)) return { out: true };
+  if (/^questionable/i.test(s)) return { tag: 'Q' };
+  if (/^doubtful/i.test(s)) return { tag: 'D' };
+  return {};
+}
+
+// Apply ESPN's game-day injury report on top: drop anyone listed Out / IR / suspended,
+// tag Questionable (Q) and Doubtful (D).
+export function vetProps(props, report = {}) {
+  if (!report || !Object.keys(report).length) return props;
+  const keep = (p) => {
+    const st = report[personKey(p.name)];
+    if (!st) return p;
+    if (OUT.test(st) || /injured reserve|out\b/i.test(st)) return null;
+    if (/^questionable/i.test(st)) return { ...p, injury: 'Q' };
+    if (/^doubtful/i.test(st)) return { ...p, injury: 'D' };
+    return p;
+  };
+  const clean = (list) => (list || []).map(keep).filter(Boolean);
+  return {
+    ...props,
+    anytime: clean(props.anytime),
+    first: clean(props.first),
+    ...(props.ou ? { ou: Object.fromEntries(Object.entries(props.ou).map(([k, l]) => [k, clean(l)])) } : {}),
+  };
+}
 
 const BASE = 'https://api.sportsgameodds.com/v2';
 export const SGO_LEAGUES = {
@@ -77,12 +109,15 @@ export function parseTdProps(event, game) {
     const p = price(o.bookOdds);
     if (!p) continue;
     const pl = players[o.playerID] || {};
+    const av = availability(pl);
+    if (av.out) continue;
     const onSgoHome = pl.teamID && pl.teamID === sgoHomeID;
     out[bucket].push({
       id: o.playerID,
       name: pl.name || o.playerID.replace(/_\d+_[A-Z]+$/, '').replace(/_/g, ' '),
       team: pl.teamID ? (onSgoHome === sgoHomeIsOurs ? 'home' : 'away') : null,
       price: p,
+      ...(av.tag ? { injury: av.tag } : {}),
     });
   }
   for (const k of ['anytime', 'first']) out[k].sort((x, y) => x.price - y.price);
@@ -163,8 +198,11 @@ export function parseOuProps(event, game) {
     const over = price(o.bookOdds), under = price(u.bookOdds), line = parseFloat(o.bookOverUnder);
     if (!over || !under || !Number.isFinite(line)) continue;
     const pl = players[o.playerID] || {};
+    const av = availability(pl);
+    if (av.out) continue;
     const onSgoHome = pl.teamID && pl.teamID === sgoHomeID;
     out[key].push({
+      ...(av.tag ? { injury: av.tag } : {}),
       id: o.playerID,
       name: pl.name || o.playerID.replace(/_\d+_[A-Z]+$/, '').replace(/_/g, ' '),
       team: pl.teamID ? (onSgoHome === sgoHomeIsOurs ? 'home' : 'away') : null,

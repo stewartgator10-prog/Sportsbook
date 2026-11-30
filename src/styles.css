@@ -1222,3 +1222,24 @@ body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--gr
 .prop-games summary small { color: var(--muted); font-weight: 600; }
 .prop-games summary small.custom { color: var(--gold); }
 .prop-games details[open] .chip-row { margin: 10px 0 6px; }
+/* keep the props card inside the screen: the tab row scrolls instead of widening the card */
+.game-wrap { grid-template-columns: minmax(0, 1fr); }
+.player-props { min-width: 0; }
+.pp-tabs { flex-wrap: nowrap; min-width: 0; }
+.pp-tabs .chip { flex: none; }
+
+/* ── Injury tags + host voids ── */
+.inj { font-style: normal; font-size: 0.7rem; font-weight: 800; margin-left: 6px; padding: 1px 6px; border-radius: 6px; vertical-align: 2px; }
+.inj-Q { background: var(--gold); color: var(--ink); }
+.inj-D { background: var(--hot); color: #fff; }
+.void-list, .void-tickets { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 6px; }
+.void-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--grape-3); border: 2px solid var(--ink); border-radius: var(--r-sm); padding: 6px 6px 6px 12px; }
+.void-list li span { display: grid; min-width: 0; }
+.void-list small { color: var(--muted); }
+.void-tickets > li { background: var(--grape-3); border: 2px solid var(--ink); border-radius: var(--r-sm); padding: 8px 12px; }
+.void-tickets header { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.void-tickets header .link { margin-left: auto; }
+.void-tickets ul { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 4px; }
+.void-tickets ul li { display: flex; justify-content: space-between; gap: 10px; font-size: 0.9rem; }
+.void-tickets ul li small { color: var(--muted); }
+.link.danger { color: #ff8a75; }
