@@ -30,6 +30,13 @@ async function step(label, fn) {
   const browser = await chromium.launch();
   const US = { timezoneId: 'America/New_York', locale: 'en-US' }; // players are in the US: "today" is a US day
   const phone = await browser.newContext({ ...devices['iPhone 13'], ...US });
+  // Netlify deploy previews float a review toolbar over the page; it isn't part of the app.
+  const hideNetlifyBar = () => {
+    const css = document.createElement('style');
+    css.textContent = '[data-netlify-deploy-id]{display:none!important}';
+    document.documentElement.appendChild(css);
+  };
+  await phone.addInitScript(hideNetlifyBar);
   const page = await phone.newPage();
   let code = null;
 
@@ -64,13 +71,19 @@ async function step(label, fn) {
     }
   });
 
-  await step('track', async () => {
+  await step('first screen', async () => {
     await page.waitForTimeout(800);
-    await shot(page, 'room-track', 'In the room: the Track tab (the race, the live feed)');
+    await shot(page, 'room-first', 'In the room right after the tutorial ("Make my first pick" lands on the Board)');
+  });
+
+  await step('track', async () => {
+    await page.getByRole('button', { name: /Track/ }).last().click({ force: true });
+    await page.waitForTimeout(800);
+    await shot(page, 'room-track', 'The Track tab (the race, the live feed)');
   });
 
   await step('board', async () => {
-    await page.getByRole('button', { name: /Board/ }).last().click();
+    await page.getByRole('button', { name: /Board/ }).last().click({ force: true });
     await page.waitForTimeout(1200);
     await shot(page, 'board', 'The Board tab: today\'s games and lines');
     await shot(page, 'board-full', 'The whole board, scrolled', true);
@@ -95,9 +108,9 @@ async function step(label, fn) {
   });
 
   await step('player props', async () => {
-    await page.getByRole('button', { name: /Board/ }).last().click();
+    await page.getByRole('button', { name: /Board/ }).last().click({ force: true });
     await page.waitForTimeout(500);
-    const link = page.getByText(/Who scores tonight|Player props/).first();
+    const link = page.getByText(/Who scores tonight|Big nights|Player props/).first();
     if (await link.count()) {
       await link.click();
       await page.waitForTimeout(1500);
@@ -109,13 +122,13 @@ async function step(label, fn) {
   });
 
   await step('tickets', async () => {
-    await page.getByRole('button', { name: /My tickets/ }).click();
+    await page.getByRole('button', { name: /My tickets/ }).click({ force: true });
     await page.waitForTimeout(800);
     await shot(page, 'my-tickets', 'My tickets tab');
   });
 
   await step('host tab + bots', async () => {
-    await page.getByRole('button', { name: /Host/ }).last().click();
+    await page.getByRole('button', { name: /Host/ }).last().click({ force: true });
     await page.waitForTimeout(800);
     await shot(page, 'host-tab', 'Host tab (host-only controls)', true);
     // Three computer players, then let them take a turn so the room has some life.
@@ -133,6 +146,7 @@ async function step(label, fn) {
   // A second person joining from the invite link, on their own phone.
   if (code) {
     const guestCtx = await browser.newContext({ ...devices['iPhone 13'], ...US });
+    await guestCtx.addInitScript(hideNetlifyBar);
     const guest = await guestCtx.newPage();
     await step('guest join', async () => {
       await guest.goto(`${URL}/r/${code}`);
@@ -164,7 +178,9 @@ async function step(label, fn) {
   }
 
   await step('desktop', async () => {
-    const desk = await (await browser.newContext({ viewport: { width: 1280, height: 860 }, ...US })).newPage();
+    const deskCtx = await browser.newContext({ viewport: { width: 1280, height: 860 }, ...US });
+    await deskCtx.addInitScript(hideNetlifyBar);
+    const desk = await deskCtx.newPage();
     const seats = await page.evaluate(() => localStorage.getItem('bbc:seats'));
     await desk.addInitScript((s) => { localStorage.setItem('bbc:seats', s); localStorage.setItem('bbc:tutorial-seen', '1'); }, seats);
     await desk.goto(`${URL}/r/${code}`);
