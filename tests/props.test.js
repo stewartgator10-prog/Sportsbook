@@ -12,7 +12,8 @@ const ou = parseOuProps(sgo, { home_team: 'Tampa Bay Buccaneers', away_team: 'Ca
 
 test('parses passing TD and yardage lines with both sides', () => {
   const baker = ou.pass_yds.find((p) => p.name === 'Baker Mayfield');
-  assert.deepEqual({ line: baker.line, over: baker.over, under: baker.under, team: baker.team }, { line: 203.5, over: -113, under: -112, team: 'home' });
+  // -113/-112 from the feed, snapped to the ladder
+  assert.deepEqual({ line: baker.line, over: baker.over, under: baker.under, team: baker.team }, { line: 203.5, over: -115, under: -110, team: 'home' });
   assert.equal(ou.pass_tds.find((p) => p.name === 'Bryce Young').team, 'away');
   assert.ok(ou.rush_yds.length >= 3 && ou.rec_yds.length >= 10);
   assert.ok(ou.rec_yds[0].line >= ou.rec_yds[ou.rec_yds.length - 1].line, 'sorted by line, biggest first');
@@ -67,4 +68,9 @@ test('props on someone who never played are refunded at grading', () => {
   assert.equal(didNotPlay(L, 'Caleb Williams'), null);
   assert.match(didNotPlay(L, 'Somebody Else'), /no stats/);
   assert.match(didNotPlay({ ...L, injuries: { calebwilliams: 'Out' } }, 'Caleb Williams'), /was out/);
+});
+
+test('prop prices snap to a real sportsbook ladder', async () => {
+  const { ladder } = await import('../netlify/lib/sgo.mjs');
+  assert.deepEqual([1074, 5739, 2049, 3349, 761, 185, -111, -142, 113, -336].map(ladder), [1100, 6000, 2000, 3500, 750, 185, -110, -140, 115, -340]);
 });

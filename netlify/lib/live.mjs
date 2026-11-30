@@ -20,12 +20,17 @@ export function lineMover(plays, oddsAt, placedAt) {
     plays.find((p) => {
       if (!p.wallclock) return false;
       const t = new Date(p.wallclock).getTime();
-      return t > from && t <= to && (p.scoringPlay || TURNOVER.test(p.type?.text || ''));
+      return t > from && t <= to && (p.scoringPlay || p.isTurnover || TURNOVER.test(p.type?.text || '') || bigPlay(p));
     }) || null
   );
 }
 
+// A 20+ yard gain from scrimmage moves a live line as much as a score does (kicks don't count).
+const KICKS = /kickoff|punt|field goal|extra point|timeout|end of/i;
+export const bigPlay = (p) => Number(p.statYardage) >= 20 && !p.isPenalty && !KICKS.test(p.type?.text || '');
+
 export function moverReason(p) {
+  if (!p.scoringPlay && !p.isTurnover && !TURNOVER.test(p.type?.text || '') && bigPlay(p)) return `a ${p.statYardage}-yard gain`;
   const what = (p.type?.text || 'big play').toLowerCase();
   return `${article(what)} ${what}`;
 }

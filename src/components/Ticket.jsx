@@ -2,6 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { fmtAm, fmtBucks, parlayKind, REACTIONS } from '../lib/format.js';
 import { characterOf } from '../lib/characters.js';
 import { potentialPayout } from './ticket-math.js';
+import { nick, plainLeg } from '../lib/plain.js';
+import { usePro } from '../hooks/usePro.js';
+
+// "Carolina Panthers @ Tampa Bay Buccaneers" → "Panthers @ Buccaneers"
+export const shortEvent = (label, sportKey = '') => {
+  const parts = String(label || '').split(' @ ');
+  return parts.length === 2 ? parts.map((t) => nick(t, sportKey)).join(' @ ') : label;
+};
 
 const STAMP = { won: 'CASHED', lost: 'LOST', push: 'PUSH', void: 'VOID' };
 
@@ -29,6 +37,7 @@ export default function Ticket({ bet, legs, owner, players, reactions = [], meId
     return undefined;
   }, [bet.status]);
 
+  const [pro] = usePro();
   const parlay = legs.length > 1;
   const kind = parlayKind(legs.map((l) => ({ gameKey: l.market === 'prop' ? `m:${l.market_id}` : l.game_id || l.id })));
   const anyLive = legs.some((l) => l.live);
@@ -50,19 +59,20 @@ export default function Ticket({ bet, legs, owner, players, reactions = [], meId
         </span>
         <span className="ticket-kind">
           {anyLive && <span className="live-tag">LIVE</span>}
-          {parlay ? `${legs.length}-leg ${kind === 'Parlay' ? 'parlay' : kind}` : 'Single'}
+          {pro ? (parlay ? `${legs.length}-leg ${kind === 'Parlay' ? 'parlay' : kind}` : 'Single') : parlay ? `${legs.length} picks, one ticket` : '1 pick'}
         </span>
       </header>
       <ul className="ticket-legs">
         {legs.map((l) => {
           const g = l.game_id ? games[l.game_id] : null;
           const live = g && g.home_score !== null && g.home_score !== undefined;
+          const sk = g?.sport_key || '';
           return (
             <li key={l.id} className={`leg leg-${l.status}`}>
               <span className="leg-main">
-                <span className="leg-label">{l.label}</span>
+                <span className="leg-label">{pro ? l.label : plainLeg(l, sk)}</span>
                 <span className="leg-event">
-                  {l.event_label}
+                  {pro ? l.event_label : shortEvent(l.event_label, sk)}
                   {live && (
                     <b className="leg-score">
                       {' '}
@@ -95,12 +105,12 @@ export default function Ticket({ bet, legs, owner, players, reactions = [], meId
       )}
       <footer className="ticket-foot">
         <span>
-          Risk <b>{fmtBucks(bet.stake)}</b>
+          {pro ? 'Risk' : 'Put in'} <b>{pro ? fmtBucks(bet.stake) : Math.round(bet.stake)}</b>
         </span>
-        {parlay && <span className="ticket-odds">{fmtAm(bet.american_odds)}</span>}
+        {parlay && pro && <span className="ticket-odds">{fmtAm(bet.american_odds)}</span>}
         <span>
-          {bet.status === 'pending' ? 'Pays' : 'Paid'}{' '}
-          <b>{fmtBucks(bet.status === 'pending' ? potentialPayout(bet) : bet.payout)}</b>
+          {bet.status === 'pending' ? (pro ? 'Pays' : 'Could win') : bet.status === 'won' ? 'Won' : 'Got back'}{' '}
+          <b>{pro ? fmtBucks(bet.status === 'pending' ? potentialPayout(bet) : bet.payout) : Math.round(bet.status === 'pending' ? potentialPayout(bet) : bet.payout || 0)}</b>
         </span>
       </footer>
       {stamp && (

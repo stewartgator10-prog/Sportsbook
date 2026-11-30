@@ -39,3 +39,18 @@ test('live TD props drop players who already scored; First TD closes after any T
   const fg = liveTdProps(event, game, { scoring: [{ type: 'Field Goal', text: 'Tyler Loop 40 Yd Field Goal' }] });
   assert.ok(fg.first.length > 0);
 });
+
+test('live: a 20+ yard gain voids a live leg priced before it; kicks and short gains do not', async () => {
+  const { lineMover, moverReason } = await import('../netlify/lib/live.mjs');
+  const at = (s) => `2026-11-30T20:00:${String(s).padStart(2, '0')}Z`;
+  const plays = [
+    { wallclock: at(10), type: { text: 'Kickoff' }, statYardage: 40 },
+    { wallclock: at(20), type: { text: 'Rush' }, statYardage: 7 },
+    { wallclock: at(30), type: { text: 'Pass Reception' }, statYardage: 38 },
+  ];
+  assert.equal(lineMover(plays.slice(0, 2), at(0), at(25)), null);
+  const m = lineMover(plays, at(0), at(40));
+  assert.equal(m.statYardage, 38);
+  assert.equal(moverReason(m), 'a 38-yard gain');
+  assert.equal(lineMover([{ wallclock: at(30), type: { text: 'Pass Reception' }, statYardage: 25, isPenalty: true }], at(0), at(40)), null);
+});

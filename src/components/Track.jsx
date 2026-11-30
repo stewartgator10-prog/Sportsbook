@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import Avatar from './Avatar.jsx';
 import { fmtBucks } from '../lib/format.js';
 import { ITEMS } from '../lib/items.js';
+import { laneOrder, standing } from '../lib/race.js';
 
 const ORDINAL = ['1st', '2nd', '3rd'];
 const ord = (n) => ORDINAL[n] || `${n + 1}th`;
@@ -9,13 +10,12 @@ const ord = (n) => ORDINAL[n] || `${n + 1}th`;
 // The race: one lane per player (join order keeps lanes stable), characters slide
 // toward the finish flag as their bankroll grows. Thrown items fly lane to lane.
 export default function Track({ players, room, online, moods, projectiles, clearShot, meId, pending, big = false }) {
-  const lanes = [...players].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-  const ranked = [...players].sort((a, b) => b.bankroll - a.bankroll);
+  const { ranked, lanes } = laneOrder(players, pending, meId);
   const rankOf = Object.fromEntries(ranked.map((p, i) => [p.id, i]));
-  const vals = players.map((p) => Number(p.bankroll));
+  const vals = players.map((p) => standing(p, pending));
   const min = Math.min(...vals);
   const max = Math.max(...vals);
-  const pos = (p) => (max === min ? 0.5 : (Number(p.bankroll) - min) / (max - min));
+  const pos = (p) => (max === min ? 0.5 : (standing(p, pending) - min) / (max - min));
   const now = Date.now();
   const laneH = big ? 104 : 74;
   const size = big ? 92 : 64;
@@ -50,7 +50,7 @@ export default function Track({ players, room, online, moods, projectiles, clear
           const r = rankOf[p.id];
           const asleep = !p.is_bot && !online.has(p.id);
           const frozen = p.frozen_until && new Date(p.frozen_until).getTime() > now;
-          const delta = Number(p.bankroll) - Number(room.starting_bank);
+          const delta = standing(p, pending) - Number(room.starting_bank);
           return (
             <li key={p.id} className={`lane ${p.id === meId ? 'lane-me' : ''}`}>
               <div className="lane-runner" style={{ transform: `translateX(${xOf(p)}px)` }}>
@@ -76,14 +76,16 @@ export default function Track({ players, room, online, moods, projectiles, clear
                   {p.id === meId && <span className="you"> (you)</span>}
                 </span>
                 <span className="lane-bank">
-                  {fmtBucks(p.bankroll)}
-                  <span className={delta >= 0 ? 'up' : 'down'}>
-                    {' '}
-                    {delta >= 0 ? '+' : '−'}
-                    {fmtBucks(Math.abs(delta))}
-                  </span>
+                  {fmtBucks(standing(p, pending))}
+                  {Math.abs(delta) >= 0.01 && (
+                    <span className={delta > 0 ? 'up' : 'down'}>
+                      {' '}
+                      {delta > 0 ? '+' : '−'}
+                      {fmtBucks(Math.abs(delta))}
+                    </span>
+                  )}
                 </span>
-                {pending?.[p.id] > 0 && <span className="lane-risk">{fmtBucks(pending[p.id])} riding</span>}
+                {pending?.[p.id] > 0 && <span className="lane-risk">🎟️ {fmtBucks(pending[p.id])} in play</span>}
               </div>
             </li>
           );

@@ -417,8 +417,19 @@ export default function Room() {
     .sort((a, b) => (b.status === 'pending') - (a.status === 'pending') || new Date(b.created_at) - new Date(a.created_at));
   const openProps = Object.values(r.markets).filter((m) => m.status === 'open' && m.game_id && games[m.game_id] && onSlate(r.room, games[m.game_id]));
 
+  const firstPick = me && !closed && myTickets.length === 0;
   const trackPanel = (
     <div className="track-panel">
+      {firstPick && !wide && (
+        <button type="button" className="first-pick" onClick={() => setTab('board')}>
+          <span className="fp-emoji" aria-hidden="true">👆</span>
+          <span>
+            <b>Make your first pick</b>
+            <small>Who wins tonight? Tap a team, that&apos;s it.</small>
+          </span>
+          <span aria-hidden="true">→</span>
+        </button>
+      )}
       <Track
         players={players}
         room={r.room}
@@ -607,7 +618,7 @@ export default function Room() {
       </nav>
 
       {me && <HitFlash react={moods[me.id]} frozenUntil={me.frozen_until} now={now} />}
-      <Tutorial open={tutOpen} onClose={() => setTutOpen(false)} room={r.room} avatar={me?.avatar} bank={r.room.starting_bank} />
+      <Tutorial open={tutOpen} onClose={(done) => { setTutOpen(false); if (done === 'play' && myTickets.length === 0) setTab('board'); }} room={r.room} avatar={me?.avatar} bank={r.room.starting_bank} />
     </div>
   );
 }

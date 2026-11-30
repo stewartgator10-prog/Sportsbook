@@ -198,6 +198,16 @@ function LengthHost({ seat, room, games }) {
       </p>
       <div className="chip-row wrap">
         {LENGTHS.map(([m, label]) => {
+          if (m === 'last') {
+            // tonight's last game on the board
+            const last = options.filter((g) => room.sports.includes(g.sport_key) && onSlate(room, g)).slice(-1)[0];
+            if (!last) return null;
+            return (
+              <button type="button" key={label} className={`chip ${room.end_game_id === last.id ? 'on' : ''}`} disabled={busy} onClick={() => set(null, last.id)}>
+                {label}
+              </button>
+            );
+          }
           const tooShort = m && m <= elapsed + 5;
           return (
             <button type="button" key={label} className={`chip ${!room.end_game_id && room.length_minutes === m ? 'on' : ''}`} disabled={busy || tooShort} onClick={() => set(m)}>
@@ -757,7 +767,7 @@ export default function HostPanel({ seat, room, calls, answers, markets, games, 
           disabled={busy}
           onClick={() => window.confirm('End the night and crown the winner?') && run(() => api.closeRoom(seat), 'Book closed 🏆')}
         >
-          Close the book
+          End game night
         </button>
       </section>
     </div>

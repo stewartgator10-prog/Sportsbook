@@ -91,9 +91,17 @@ export function matchSgoEvent(events, game) {
   return null;
 }
 
+// Consensus odds come back as averages (+1074, +5739) that no book would hang. Snap them to
+// the steps a real sportsbook ladder uses: +105, +110 … +750, +800 … +1100, +2000, +6000.
+export function ladder(n) {
+  const a = Math.abs(n);
+  const step = a <= 300 ? 5 : a <= 500 ? 10 : a <= 1000 ? 25 : a <= 2000 ? 100 : a <= 5000 ? 500 : 1000;
+  const r = Math.round(a / step) * step;
+  return Math.sign(n) * Math.max(100, r);
+}
 const price = (s) => {
   const n = parseInt(String(s || '').replace('+', ''), 10);
-  return Number.isFinite(n) && Math.abs(n) >= 100 ? n : null;
+  return Number.isFinite(n) && Math.abs(n) >= 100 ? ladder(n) : null;
 };
 
 // Anytime TD and First TD "yes" markets, consensus book odds.

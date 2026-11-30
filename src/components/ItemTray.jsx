@@ -88,9 +88,15 @@ export default function ItemTray({ seat, me, items, players, bets, legsByBet, fr
     <>
       <div className={`item-tray ${frozen ? 'frozen' : ''}`} aria-label="Your items">
         {held.length === 0 && (
-          <span className="slot empty" aria-label="No items yet" title="Win Quick Calls or place tickets of 25+ to earn item boxes">
-            ?
-          </span>
+          <button
+            type="button"
+            className="slot empty"
+            aria-label="No items yet. How to win one"
+            onClick={() => toast('Make a pick of 25+ Bucks or get a Quick Call right to win an item box 🎁', 'item', 4200)}
+          >
+            🎁
+            <small>Items</small>
+          </button>
         )}
         {held.slice(0, 3).map((it) => {
           const meta = ITEMS[it.item];

@@ -1,11 +1,15 @@
 import { useState } from 'react';
 import { decToAm, fmtAm, fmtBucks, parlayDecimal, parlayKind, round2, amToDec } from '../lib/format.js';
+import { plainLeg } from '../lib/plain.js';
+import { usePro } from '../hooks/usePro.js';
 
 const CHIPS = [25, 50, 100, 250];
 
 // The slip: singles or a parlay, stake chips, and a big "Place it" button.
 export default function BetSlip({ legs, bankroll, frozen, onRemove, onClear, onPlace, busy, error, expanded, setExpanded, liveOpen = () => true, timeUp = false }) {
-  const [stake, setStake] = useState('50');
+  const [stake, setStake] = useState('');
+  const [pro] = usePro();
+  const words = (l) => (pro ? l.label : plainLeg(l, l.sport_key));
   const [mode, setMode] = useState('parlay');
   const kind = parlayKind(legs);
   const sameGame = kind === 'SGP' || kind === 'SGP+';
@@ -25,8 +29,8 @@ export default function BetSlip({ legs, bankroll, frozen, onRemove, onClear, onP
     return (
       <button type="button" className="slip-bar" onClick={() => setExpanded(true)}>
         <span className="slip-count">{legs.length}</span>
-        <span>{legs.length === 1 ? legs[0].label : mode === 'parlay' ? `${kind} ${fmtAm(decToAm(dec))}` : `${legs.length} singles`}</span>
-        <span className="slip-go">Review slip</span>
+        <span>{legs.length === 1 ? words(legs[0]) : pro ? (mode === 'parlay' ? `${kind} ${fmtAm(decToAm(dec))}` : `${legs.length} singles`) : `${legs.length} picks`}</span>
+        <span className="slip-go">{pro ? 'Review slip' : 'Finish my pick →'}</span>
       </button>
     );
   }
@@ -34,7 +38,7 @@ export default function BetSlip({ legs, bankroll, frozen, onRemove, onClear, onP
   return (
     <section className="slip" aria-label="Bet slip">
       <header className="slip-head">
-        <h2>Your slip</h2>
+        <h2>{pro ? 'Your slip' : legs.length === 1 ? 'Your pick' : 'Your picks'}</h2>
         <button type="button" className="link" onClick={onClear}>
           Clear
         </button>
@@ -46,14 +50,17 @@ export default function BetSlip({ legs, bankroll, frozen, onRemove, onClear, onP
       {legs.length > 1 && (
         <div className="seg" role="radiogroup" aria-label="Bet type">
           <button type="button" role="radio" aria-checked={effective === 'parlay'} className={effective === 'parlay' ? 'on' : ''} disabled={!parlayOk} onClick={() => setMode('parlay')}>
-            {kind}
+            {pro ? kind : 'One ticket'}
           </button>
           <button type="button" role="radio" aria-checked={effective === 'singles'} className={effective === 'singles' ? 'on' : ''} onClick={() => setMode('singles')}>
-            Singles
+            {pro ? 'Singles' : 'Separate picks'}
           </button>
         </div>
       )}
-      {sameGame && effective === 'parlay' && (
+      {!pro && legs.length > 1 && (
+        <p className="hint">{effective === 'parlay' ? 'One ticket: every pick has to come true, and it pays a lot more.' : 'Separate picks: each one pays on its own.'}</p>
+      )}
+      {pro && sameGame && effective === 'parlay' && (
         <p className="hint">Same-game legs are priced together: linked picks (like a team's moneyline and spread) pay as one.</p>
       )}
 
@@ -63,11 +70,11 @@ export default function BetSlip({ legs, bankroll, frozen, onRemove, onClear, onP
             <span className="leg-main">
               <span className="leg-label">
                 {l.live && l.type === 'game' && <span className="live-tag">LIVE</span>}
-                {l.label}
+                {words(l)}
               </span>
-              <span className="leg-event">{l.event_label}</span>
+              <span className="leg-event">{pro ? l.event_label : `${l.event_label} · ${fmtAm(l.price)}`}</span>
             </span>
-            <b>{fmtAm(l.price)}</b>
+            {pro && <b>{fmtAm(l.price)}</b>}
             <button type="button" className="icon-btn" onClick={() => onRemove(l.key)} aria-label={`Remove ${l.label}`}>
               ✕
             </button>
@@ -76,20 +83,26 @@ export default function BetSlip({ legs, bankroll, frozen, onRemove, onClear, onP
       </ul>
 
       <label className="stake">
-        <span>{effective === 'singles' ? 'Stake per bet' : 'Stake'}</span>
-        <input inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value.replace(/[^\d.]/g, ''))} aria-label="Stake in Bucks" />
+        <span>{pro ? (effective === 'singles' ? 'Stake per bet' : 'Stake') : effective === 'singles' ? 'Bucks on each pick' : 'How many Bucks?'}</span>
+        <input inputMode="decimal" value={stake} placeholder="Tap an amount" onChange={(e) => setStake(e.target.value.replace(/[^\d.]/g, ''))} aria-label="Stake in Bucks" />
       </label>
       <div className="chip-row">
         {CHIPS.map((c) => (
-          <button type="button" key={c} className="chip" onClick={() => setStake(String(c))}>
+          <button type="button" key={c} className={`chip ${stake === String(c) ? 'on' : ''}`} onClick={() => setStake(String(c))}>
             {c}
           </button>
         ))}
         <button type="button" className="chip" onClick={() => setStake(String(Math.floor(Number(bankroll) / (effective === 'singles' ? legs.length : 1))))}>
-          All in
+          Max
         </button>
       </div>
 
+      {!pro && amt > 0 && (
+        <p className="slip-plain">
+          Put in <b>{Math.round(total)}</b> Bucks → get <b className="pays">{Math.round(toWin)}</b> back if {effective === 'singles' ? 'they all hit' : legs.length > 1 ? 'every pick hits' : 'it happens'}.
+        </p>
+      )}
+      {pro && (
       <dl className="slip-sum">
         <div>
           <dt>Risk</dt>
@@ -100,6 +113,7 @@ export default function BetSlip({ legs, bankroll, frozen, onRemove, onClear, onP
           <dd className="pays">{fmtBucks(round2(toWin))}</dd>
         </div>
       </dl>
+      )}
       {amt >= 25 && <p className="hint">Tickets of 25+ have a shot at an item box 🎁</p>}
       {closedLive.length > 0 && (
         <p className="error">The live window closed for {closedLive.length === 1 ? closedLive[0].label : `${closedLive.length} legs`}. Go live again or remove {closedLive.length === 1 ? 'it' : 'them'}.</p>
@@ -111,7 +125,7 @@ export default function BetSlip({ legs, bankroll, frozen, onRemove, onClear, onP
         disabled={busy || frozen || timeUp || amt < 1 || over || closedLive.length > 0}
         onClick={() => onPlace({ mode: effective, stake: amt })}
       >
-        {timeUp ? '⏰ Time’s up' : frozen ? '🧊 You’re frozen' : over ? 'Not enough Bucks' : busy ? 'Placing…' : `Place ${effective === 'singles' ? `${legs.length} bets` : 'it'}`}
+        {timeUp ? '⏰ Time’s up' : frozen ? '🧊 You’re frozen' : over ? 'Not enough Bucks' : busy ? 'Placing…' : amt < 1 ? 'Pick an amount' : pro ? `Place ${effective === 'singles' ? `${legs.length} bets` : 'it'}` : `Lock it in${effective === 'singles' && legs.length > 1 ? ` (${legs.length})` : ''} 🎟️`}
       </button>
     </section>
   );

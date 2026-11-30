@@ -1,5 +1,6 @@
-// How long the game runs. null = until the host ends it.
+// How long the game runs. 'last' = until tonight's last game goes final; null = until the host ends it.
 export const LENGTHS = [
+  ['last', 'Until tonight’s games end'],
   [60, '1 hr'],
   [120, '2 hrs'],
   [180, '3 hrs'],
@@ -24,7 +25,13 @@ export default function LengthPicker({ value, onChange, legend = 'Game length' }
           </button>
         ))}
       </div>
-      <p className="hint">{value ? `Biggest bankroll after ${fmtLength(value)} wins. You can change it from the Host tab.` : 'No clock. You end the night from the Host tab.'}</p>
+      <p className="hint">
+        {value === 'last'
+          ? 'The night ends when the last game on the board is over. Most Bucks wins.'
+          : value
+            ? `Most Bucks after ${fmtLength(value)} wins. You can change it from the Host tab.`
+            : 'No clock. You end the night from the Host tab.'}
+      </p>
     </fieldset>
   );
 }
