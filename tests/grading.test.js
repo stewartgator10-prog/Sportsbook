@@ -74,7 +74,13 @@ test('bot menu: every ref maps to the exact bet it names', async () => {
       spreads: [{ name: 'Minnesota Vikings', price: -115, point: -6.5 }, { name: 'Atlanta Falcons', price: -104, point: 6.5 }],
       totals: [{ name: 'Over', price: -114, point: 41.5 }, { name: 'Under', price: -106, point: 41.5 }],
     },
-    props: { anytime: [{ id: 'BIJAN_ROBINSON_1_NFL', name: 'Bijan Robinson', price: -125 }] },
+    props: {
+      anytime: [{ id: 'BIJAN_ROBINSON_1_NFL', name: 'Bijan Robinson', price: -125 }],
+      ou: {
+        pass_yds: [{ id: 'KIRK_COUSINS_1_NFL', name: 'Kirk Cousins', line: 231.5, over: -115, under: -105 }],
+        rush_yds: [{ id: 'BIJAN_ROBINSON_1_NFL', name: 'Bijan Robinson', line: 88.5, over: -110, under: -110 }],
+      },
+    },
   };
   const market = { id: 'm1', title: 'Overtime?', options: [{ key: 'a', label: 'Yes', price: 1200 }, { key: 'b', label: 'No', price: -2000 }] };
   const call = { id: 'c1', question: 'Run or pass?', options: [{ key: 'a', label: 'Run' }, { key: 'b', label: 'Pass' }], closes_at: new Date(Date.now() + 60000).toISOString(), answeredBy: [] };
@@ -86,6 +92,13 @@ test('bot menu: every ref maps to the exact bet it names', async () => {
   assert.equal(m.legs['G1.td1'].selection, 'BIJAN_ROBINSON_1_NFL');
   assert.deepEqual(m.legs['P1.a'], { type: 'prop', market_id: 'm1', option: 'a', price: 1200 });
   assert.equal(m.calls.C1.id, 'c1');
+  // player over/unders: both sides, with the line
+  assert.deepEqual(m.legs['G1.pyd1.o'], { type: 'game', game_id: 'g1', market: 'player_pass_yds', selection: 'KIRK_COUSINS_1_NFL|over', point: 231.5, price: -115 });
+  assert.equal(m.legs['G1.ryd1.u'].selection, 'BIJAN_ROBINSON_1_NFL|under');
+  assert.ok(m.lines[0].includes('G1.pyd1.o / G1.pyd1.u Kirk Cousins passing yards over/under 231.5 (-115 / -105)'));
+  // the host turned rushing yards and anytime TDs off for this game: the bots don't see them
+  const off = buildMenu({ ...state, room: { prop_markets: { default: ['anytime', 'pass_yds', 'rush_yds'], games: { g1: ['pass_yds'] } } } });
+  assert.ok(off.legs['G1.pyd1.o'] && !off.legs['G1.ryd1.o'] && !off.legs['G1.td1']);
   const fb = fallbackActions(state);
   assert.equal(fb.length, 1);
   assert.equal(fb[0].type, 'answer_call');

@@ -5,16 +5,24 @@ import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { anthropicKey } from './env.mjs';
+import { enabledProps } from '../../src/lib/props.js';
 
 export const PERSONAS = {
-  lock: 'Lock Larry: steady and smug. Bets favorites (negative moneylines, chalk spreads), mostly singles, 50 to 150 Bucks. Loves a Shield.',
-  parlay: 'Parlay Pete: a dreamer. Fires 3 to 4 leg parlays at long odds for 10 to 40 Bucks, plus the odd long-shot prop. Never learns.',
-  fade: 'Fade Fiona: contrarian. Bets against whoever is winning and against popular picks, 25 to 100 Bucks. Lives to throw Blue Shells and Freezes at the leader.',
-  vibes: 'Vibes Vince: pure gut. Chases touchdown scorers and fun props, random stakes 20 to 200 Bucks, loud trash talk.',
-  sharp: 'Sharp Sam: the analyst. Spreads and totals only, 40 to 120 Bucks, quietly confident, uses Boost and Mulligan on own tickets.',
+  lock: 'Lock Larry: steady and smug. Bets favorites (negative moneylines, chalk spreads) and the safe side of player yardage lines (usually unders), mostly singles, 50 to 150 Bucks. Loves a Shield.',
+  parlay: 'Parlay Pete: a dreamer. Fires 3 to 4 leg parlays at long odds for 10 to 40 Bucks, loves stacking player overs (QB passing yards + his top receiver) into same-game parlays. Never learns.',
+  fade: 'Fade Fiona: contrarian. Bets against whoever is winning and against popular picks, takes unders on star players, 25 to 100 Bucks. Lives to throw Blue Shells and Freezes at the leader.',
+  vibes: 'Vibes Vince: pure gut. Chases touchdown scorers and big overs on star players (passing TDs, rushing and receiving yards), random stakes 20 to 200 Bucks, loud trash talk.',
+  sharp: 'Sharp Sam: the analyst. Spreads, totals and player yardage over/unders where he likes the number, 40 to 120 Bucks, quietly confident, uses Boost and Mulligan on own tickets.',
 };
 
 const fmt = (n) => (n > 0 ? `+${n}` : `${n}`);
+// [prop key, bet market, words, ref code, how many players to show]
+const OU_MENU = [
+  ['pass_tds', 'player_pass_tds', 'passing TDs', 'ptd', 2],
+  ['pass_yds', 'player_pass_yds', 'passing yards', 'pyd', 2],
+  ['rush_yds', 'player_rush_yds', 'rushing yards', 'ryd', 3],
+  ['rec_yds', 'player_rec_yds', 'receiving yards', 'cyd', 4],
+];
 const short = (team) => String(team).split(' ').slice(-1)[0];
 
 // Everything a bot could do this turn, as short refs → concrete actions.
@@ -40,11 +48,24 @@ export function buildMenu(state) {
       legs[ref] = { type: 'game', game_id: g.id, market: 'totals', selection: o.name, point: o.point, price: o.price };
       parts.push(`${ref} ${o.name} ${o.point} (${fmt(o.price)})`);
     }
-    (g.props?.anytime || []).slice(0, 6).forEach((p, pi) => {
-      const ref = `${G}.td${pi + 1}`;
-      legs[ref] = { type: 'game', game_id: g.id, market: 'player_td', selection: p.id, point: null, price: p.price };
-      parts.push(`${ref} ${p.name} anytime TD ${fmt(p.price)}`);
-    });
+    // Player props: only the kinds the host switched on for this game.
+    const on = enabledProps(state.room, g.id);
+    if (on.has('anytime')) {
+      (g.props?.anytime || []).slice(0, 6).forEach((p, pi) => {
+        const ref = `${G}.td${pi + 1}`;
+        legs[ref] = { type: 'game', game_id: g.id, market: 'player_td', selection: p.id, point: null, price: p.price };
+        parts.push(`${ref} ${p.name} anytime TD ${fmt(p.price)}`);
+      });
+    }
+    for (const [key, market, what, code, count] of OU_MENU) {
+      if (!on.has(key)) continue;
+      (g.props?.ou?.[key] || []).slice(0, count).forEach((p, pi) => {
+        const base = `${G}.${code}${pi + 1}`;
+        legs[`${base}.o`] = { type: 'game', game_id: g.id, market, selection: `${p.id}|over`, point: p.line, price: p.over };
+        legs[`${base}.u`] = { type: 'game', game_id: g.id, market, selection: `${p.id}|under`, point: p.line, price: p.under };
+        parts.push(`${base}.o / ${base}.u ${p.name} ${what} over/under ${p.line} (${fmt(p.over)} / ${fmt(p.under)})`);
+      });
+    }
     const when = g.live
       ? `LIVE NOW ${g.away_score ?? '?'}-${g.home_score ?? '?'}${g.live_detail ? `, ${g.live_detail}` : ''}; live window closes in ${Math.max(0, Math.round((new Date(g.closes_at) - Date.now()) / 1000))}s`
       : `${new Date(g.commence_time).toUTCString().slice(0, 22)} UTC`;
@@ -90,6 +111,7 @@ const SYSTEM = `You control the computer players in Bad Beat Club, a play-money 
 
 Each turn, decide what each bot does (0 to 2 actions per bot):
 - bet: pick 1 to 4 leg refs from the board menu. Legs from the same game (refs sharing a G#) make a same-game parlay (SGP); never pick both sides of the same line (Over and Under, both moneylines, both spreads). Stakes must fit the bot's bankroll and style. Bots do not bet every turn; about half the time is right, less if they already have several open tickets.
+- Player over/unders: refs ending in .o are the Over, .u the Under (G1.pyd1.o = the first passing-yards line, Over). Never take both the .o and .u of the same player line. They mix into same-game parlays like any other leg.
 - LIVE NOW games have a short live betting window open: this is a big moment, so most bots should jump in with a live bet on that game (a single or a small SGP) that fits their style.
 - answer_call: every bot that hasn't answered an open Quick Call should answer it, guessing in character.
 - use_item: use items the bot holds, sensibly. Blue Shell (shell) hits the leader automatically, so use it when the bot is not in 1st. Freeze needs a player nickname. Jinx needs another player's open ticket ref (T#). Boost, Mulligan and Swap need the bot's own open ticket ref (O#). Shield needs nothing.
