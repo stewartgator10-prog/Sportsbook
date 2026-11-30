@@ -54,7 +54,7 @@ export default function GameClock({ room, games, now, pendingTickets }) {
   if (room.end_game_id) {
     return (
       <div className="game-clock" role="status">
-        <span>🏈 Ends when <b>{endGame ? `${nick(endGame.away_team)} @ ${nick(endGame.home_team)}` : 'the featured game'}</b> goes final</span>
+        <span>🏁 Ends when <b>{endGame ? `${nick(endGame.away_team)} @ ${nick(endGame.home_team)}` : 'the featured game'}</b> goes final</span>
         {endGame?.live_detail && <span className="gc-sub">{endGame.live_detail}</span>}
       </div>
     );
