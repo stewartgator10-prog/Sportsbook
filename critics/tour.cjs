@@ -77,7 +77,7 @@ async function step(label, fn) {
   });
 
   await step('pick + slip', async () => {
-    const btn = page.locator('button.odds-btn').first();
+    const btn = page.locator('button.pick-btn, button.odds-btn').first();
     await btn.scrollIntoViewIfNeeded();
     await btn.click();
     await page.waitForTimeout(600);
@@ -85,6 +85,10 @@ async function step(label, fn) {
     await page.locator('.slip-bar').click();
     await page.waitForTimeout(600);
     await shot(page, 'slip-open', 'The bet slip, opened');
+    const chip = page.locator('.slip .chip', { hasText: /^25$/ });
+    if (await chip.count()) await chip.first().click();
+    await page.waitForTimeout(300);
+    await shot(page, 'slip-amount', 'The slip after choosing an amount');
     await page.locator('.slip .btn-go, .btn-go.big').last().click();
     await page.waitForTimeout(1500);
     await shot(page, 'after-bet', 'Right after placing the bet');
@@ -93,10 +97,11 @@ async function step(label, fn) {
   await step('player props', async () => {
     await page.getByRole('button', { name: /Board/ }).last().click();
     await page.waitForTimeout(500);
-    const link = page.getByText('Player props').first();
+    const link = page.getByText(/Who scores tonight|Player props/).first();
     if (await link.count()) {
       await link.click();
       await page.waitForTimeout(1500);
+      await page.waitForTimeout(800);
       await shot(page, 'player-props', 'Player props for a game (TD scorers, yards)');
       await page.keyboard.press('Escape');
       await page.waitForTimeout(400);
