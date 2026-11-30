@@ -7,6 +7,20 @@ import CharacterPicker from '../components/CharacterPicker.jsx';
 import { todayBounds } from '../lib/day.js';
 import LengthPicker from '../components/LengthPicker.jsx';
 import StartPlaying, { goToStart } from '../components/StartPlaying.jsx';
+import AccountButton, { AccountSheet } from '../components/AccountSheet.jsx';
+import MyGames from '../components/MyGames.jsx';
+import { useAuth } from '../lib/account.jsx';
+
+// Logged in: pre-fill the nickname and character you used last time.
+function useProfileDefaults(setNickname, setAvatar) {
+  const auth = useAuth();
+  const { nickname, avatar } = auth?.profile || {};
+  useEffect(() => {
+    if (nickname) setNickname((n) => n || nickname);
+    if (avatar) setAvatar(avatar);
+  }, [nickname, avatar]); // eslint-disable-line react-hooks/exhaustive-deps
+  return auth;
+}
 import { useToast } from '../components/Toasts.jsx';
 
 function HostForm() {
@@ -15,6 +29,7 @@ function HostForm() {
   const [roomName, setRoomName] = useState('Game Night');
   const [nickname, setNickname] = useState('');
   const [avatar, setAvatar] = useState('goat');
+  const auth = useProfileDefaults(setNickname, setAvatar);
   const [sports, setSports] = useState(['americanfootball_nfl', 'americanfootball_ncaaf', 'basketball_nba']);
   const [bank, setBank] = useState(1000);
   const [length, setLength] = useState(180);
@@ -27,6 +42,7 @@ function HostForm() {
       const r = await api.createRoom({ roomName, nickname, avatar, sports, startingBank: bank });
       const seat = { playerId: r.player_id, secret: r.secret };
       saveSeat(r.code, seat);
+      auth?.rememberProfile(nickname, avatar);
       // A room is one game night: today's slate in this device's time zone.
       const day = todayBounds();
       await api.setGameDay(seat, day.from, day.until);
@@ -85,6 +101,7 @@ function SoloForm() {
   const toast = useToast();
   const [nickname, setNickname] = useState('');
   const [avatar, setAvatar] = useState('tiger');
+  const auth = useProfileDefaults(setNickname, setAvatar);
   const [bots, setBots] = useState(3);
   const [length, setLength] = useState(120);
   const [busy, setBusy] = useState(false);
@@ -101,6 +118,7 @@ function SoloForm() {
       });
       const seat = { playerId: r.player_id, secret: r.secret };
       saveSeat(r.code, seat);
+      auth?.rememberProfile(nickname, avatar);
       const day = todayBounds();
       await api.setGameDay(seat, day.from, day.until);
       if (length) await api.setGameLength(seat, length);
@@ -169,9 +187,12 @@ export default function Home() {
   useEffect(() => {
     if (window.location.hash === '#start') setTimeout(goToStart, 150);
   }, []);
+  const [sheet, setSheet] = useState(null);
   return (
     <div className="home">
+      <AccountButton className="corner" />
       <StartPlaying />
+      <AccountSheet open={!!sheet} startMode={sheet || 'login'} onClose={() => setSheet(null)} />
       <header className="hero">
         <h1 className="wordmark">Bad Beat Club</h1>
         <p className="hero-sub">
@@ -187,6 +208,9 @@ export default function Home() {
         </div>
       </header>
 
+      <div className="home-games">
+        <MyGames onLogin={() => setSheet('signup')} />
+      </div>
       <main className="home-forms">
         <HostForm />
         <div className="home-side">

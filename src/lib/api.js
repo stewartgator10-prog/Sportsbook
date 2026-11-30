@@ -15,13 +15,22 @@ export function getSeat(code) {
   return readSeats()[code?.toUpperCase()] || null;
 }
 
-export function saveSeat(code, seat) {
+// Every seat on this device: { CODE: { playerId, secret } }
+export const allSeats = () => readSeats();
+
+export function saveSeat(code, seat, { link = true } = {}) {
   try {
     const all = readSeats();
     all[code.toUpperCase()] = seat;
     localStorage.setItem(SEATS_KEY, JSON.stringify(all));
   } catch {
     /* storage unavailable: seat lasts for this tab only */
+  }
+  // Logged in? Link the seat to the account so any browser can get back in.
+  if (link) {
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session) supabase.rpc('bbc_claim_seats', { p_seats: [{ player_id: seat.playerId, secret: seat.secret }] }).then(() => {});
+    });
   }
 }
 

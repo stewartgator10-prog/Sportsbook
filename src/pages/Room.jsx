@@ -28,18 +28,25 @@ import Avatar from '../components/Avatar.jsx';
 import CharacterPicker from '../components/CharacterPicker.jsx';
 import { useToast } from '../components/Toasts.jsx';
 import StartPlaying from '../components/StartPlaying.jsx';
+import { useAuth } from '../lib/account.jsx';
+import AccountButton from '../components/AccountSheet.jsx';
 
 function JoinRoom({ room, players, onJoined }) {
   const toast = useToast();
+  const auth = useAuth();
   const taken = players.map((p) => p.avatar);
-  const [nickname, setNickname] = useState('');
-  const [avatar, setAvatar] = useState(() => CHARACTERS.find((c) => !taken.includes(c.key))?.key || 'goat');
+  const [nickname, setNickname] = useState(() => auth?.profile?.nickname || '');
+  const [avatar, setAvatar] = useState(() => {
+    const mine = auth?.profile?.avatar;
+    return mine && !taken.includes(mine) ? mine : CHARACTERS.find((c) => !taken.includes(c.key))?.key || 'goat';
+  });
   const [busy, setBusy] = useState(false);
   const join = async (e) => {
     e.preventDefault();
     setBusy(true);
     try {
       const r = await api.joinRoom({ code: room.code, nickname, avatar });
+      auth?.rememberProfile(nickname, avatar);
       onJoined({ playerId: r.player_id, secret: r.secret });
     } catch (err) {
       toast(err.message, 'error');
@@ -63,6 +70,9 @@ function JoinRoom({ room, players, onJoined }) {
         <button className="btn btn-go big" disabled={busy || !nickname.trim()}>
           {busy ? 'Joining…' : 'Pull up a stool'}
         </button>
+        <p className="fine join-acct">
+          {auth?.user ? 'This seat will be saved to your account.' : 'Playing as a guest. Already in this game on another device?'} {!auth?.user && <AccountButton className="inline" />}
+        </p>
       </form>
     </main>
   );
@@ -72,6 +82,22 @@ export default function Room() {
   const { code } = useParams();
   const toast = useToast();
   const [seat, setSeat] = useState(() => getSeat(code));
+  const auth = useAuth();
+  const [seatSync, setSeatSync] = useState(false);
+  useEffect(() => {
+    if (seat || !auth?.user) return undefined;
+    let alive = true;
+    setSeatSync(true);
+    auth.sync().then(() => {
+      if (!alive) return;
+      const s = getSeat(code);
+      if (s) setSeat(s);
+      setSeatSync(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [seat, auth?.user?.id, code]); // eslint-disable-line react-hooks/exhaustive-deps
   const r = useRoom(code);
   const now = useNow(1000);
   const wide = useMedia('(min-width: 1000px)');
@@ -325,6 +351,7 @@ export default function Room() {
         </div>
       </main>
     );
+  if (!me && seatSync) return <main className="center-page"><div className="loader" aria-label="Finding your seat" /></main>;
   if (!me && r.room.status === 'open')
     return <JoinRoom room={r.room} players={players} onJoined={(s) => { saveSeat(code, s); setSeat(s); setSeatChecked(true); r.reload(); }} />;
 
