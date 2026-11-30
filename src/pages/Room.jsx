@@ -276,6 +276,9 @@ export default function Room() {
   }, [r.status, r.players, seat, seatChecked, code]);
 
   const [tab, setTab] = useState('track');
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [tab]);
   const mainTab = wide && tab === 'track' ? 'board' : tab;
 
   // Keep page content clear of the bottom dock (Quick Call, slip, items), whatever its height.
@@ -505,10 +508,8 @@ export default function Room() {
             <Avatar avatar={me.avatar} size={40} frozen={frozen} shielded={me.shielded} onFire={me.streak >= 3} react={moods[me.id]} />
             <span className="me-bank">
               <b>{fmtBucks(me.bankroll)}</b>
-              <small>
-                Bucks{pendingByPlayer[me.id] > 0 ? ` + ${fmtBucks(pendingByPlayer[me.id])} in play` : ''}
-                {me.streak > 0 ? `, ${me.streak} streak 🔥` : ''}
-              </small>
+              <small>Bucks{me.streak > 0 ? ` · ${me.streak} streak 🔥` : ''}</small>
+              {pendingByPlayer[me.id] > 0 && <small className="me-inplay">+{fmtBucks(pendingByPlayer[me.id])} in play</small>}
             </span>
           </span>
         )}

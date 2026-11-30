@@ -84,7 +84,7 @@ export default function Ticket({ bet, legs, owner, players, reactions = [], meId
                 {l.live && l.live_note && l.status !== 'void' && <span className="leg-live">🔴 Bet live at {liveNote(l.live_note, l.event_label)}</span>}
                 {l.void_reason && <span className="leg-void">📉 Line moved: {l.void_reason} before this went in. Leg voided.</span>}
               </span>
-              <span className="leg-odds">{fmtAm(l.american_odds)}</span>
+              {pro && <span className="leg-odds">{fmtAm(l.american_odds)}</span>}
               <span className="leg-mark" aria-label={l.status}>
                 {LEG_MARK[l.status]}
               </span>

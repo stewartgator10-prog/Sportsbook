@@ -2,7 +2,7 @@ import Ticket from './Ticket.jsx';
 import { timeAgo } from '../lib/format.js';
 import { ITEMS } from '../lib/items.js';
 import { characterOf } from '../lib/characters.js';
-import { partyWords, plainLeg } from '../lib/plain.js';
+import { dejargon, partyWords, plainLeg } from '../lib/plain.js';
 import { fmtAm } from '../lib/format.js';
 import { usePro } from '../hooks/usePro.js';
 import { potentialPayout } from './ticket-math.js';
@@ -100,7 +100,7 @@ export default function Feed({ events, bets, legsByBet, players, reactionsByBet,
                   {mine ? 'You' : p.nickname}
                   {e.kind === 'bot_chat' ? ' 🤖' : ''}
                 </b>{' '}
-                {e.message}
+                {e.kind === 'bot_chat' && !pro ? dejargon(e.message) : e.message}
               </span>
               <time className="feed-time">{timeAgo(e.created_at)}</time>
             </li>

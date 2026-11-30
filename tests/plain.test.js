@@ -63,3 +63,11 @@ test('race: ties share a place, and you come first among the people you are tied
   assert.equal(laneOrder(ps, {}, 'c').lanes[0].id, 'c');
   assert.deepEqual(places([...ps, { id: 'd', bankroll: 900, created_at: '9' }], {}).d, { rank: 3, tied: false });
 });
+
+test('plain words: bot slang becomes fan words', async () => {
+  const { dejargon } = await import('../src/lib/plain.js');
+  assert.equal(dejargon("Sam's on the Panthers ML? Fading that with my whole heart."), "Sam's on the Panthers to win? Betting against that with my whole heart.");
+  assert.equal(dejargon('Chalk walks, Sam. Hornets cover and I collect.'), 'Favorites win, Sam. Hornets come through and I collect.');
+  assert.equal(dejargon('Bucky Irving is cashing today. Riding a +3.5 dog? Bold.'), 'Bucky Irving is hitting today. Riding an underdog? Bold.');
+  assert.equal(dejargon('Lock it in, Dana.'), 'Lock it in, Dana.');
+});

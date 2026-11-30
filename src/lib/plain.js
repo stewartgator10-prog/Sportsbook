@@ -105,3 +105,30 @@ export function partyWords(text, pro = false) {
   }
   return out;
 }
+
+// Betting slang in chat → fan words. Bots are told not to use it; this catches what slips through.
+const keepCase = (word) => (m) => (m[0] === m[0].toUpperCase() && /[a-z]/i.test(m[0]) ? word[0].toUpperCase() + word.slice(1) : word);
+const SLANG = [
+  [/\b(the )?([A-Z][\w.'-]+(?: [A-Z][\w.'-]+)*) (ML|moneyline)\b/g, (m, the, team) => `${the || ''}${team} to win`],
+  [/\b(ML|moneyline)\b/gi, 'to win'],
+  [/\bchalk walks\b/gi, keepCase('favorites win')],
+  [/\b(the )?chalk\b/gi, keepCase('the favorite')],
+  [/\bfading\b/gi, keepCase('betting against')],
+  [/\bfaded\b/gi, keepCase('bet against')],
+  [/\bfade\b/gi, keepCase('bet against')],
+  [/\bcovers\b/gi, keepCase('come through')],
+  [/\bcovered\b/gi, keepCase('came through')],
+  [/\bcover\b/gi, keepCase('come through')],
+  [/\bthe juice\b/gi, keepCase('the odds')],
+  [/\bjuice\b/gi, keepCase('odds')],
+  [/\bcashing\b/gi, keepCase('hitting')],
+  [/\bcashed\b/gi, keepCase('hit')],
+  [/\bplus points\b/gi, 'with the points'],
+  [/\ba [+-]\d+(?:\.5)? dog\b/gi, keepCase('an underdog')],
+  [/[+-]\d+(?:\.5)? dog\b/gi, 'underdog'],
+];
+export function dejargon(text) {
+  let out = String(text || '');
+  for (const [a, b] of SLANG) out = out.replace(a, b);
+  return out;
+}
