@@ -75,7 +75,7 @@ function LiveStrip({ game, live, now, onGoLive, going }) {
   const left = live?.left ?? 5;
   return (
     <div className="live-strip">
-      <span className="live-state">{game.live_detail ? `🏈 ${game.live_detail}` : '🏈 In progress'}</span>
+      <span className="live-state">{`${String(game.sport_key).startsWith('basketball') ? '🏀' : '🏈'} ${game.live_detail || 'In progress'}`}</span>
       <button type="button" className="btn btn-live" disabled={loading || left <= 0 || !onGoLive} onClick={() => onGoLive(game.id)}>
         {loading ? 'Pulling live odds…' : left <= 0 ? 'No live resets left' : (
           <>

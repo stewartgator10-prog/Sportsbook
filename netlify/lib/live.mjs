@@ -6,6 +6,7 @@ import { fetchSummaryJson, norm, scorerFromText } from './espn.mjs';
 import { LADDER_VERSION, findSgoEvent, hasSgo, parseOuProps, parseTdProps, vetProps } from './sgo.mjs';
 
 export const WINDOW_SECONDS = 90;
+export const NBA_WINDOW_SECONDS = 60; // basketball moves faster
 const REUSE_MS = 20_000; // another window refreshed this game this recently: reuse, no credits
 // Possession changes and kicking swings move a live line like a score does.
 const TURNOVER = /interception|fumble recovery \(opponent\)|muffed punt recovery \(opponent\)|blocked|safety|field goal missed|missed field goal|turnover on downs/i;
@@ -14,7 +15,34 @@ const article = (s) => (/^[aeiou]/i.test(s) ? 'an' : 'a');
 
 // The play that should have moved the line, if any, between when a leg's price was set and
 // when the bet went in. A 3-second cushion on each side absorbs clock differences.
-export function lineMover(plays, oddsAt, placedAt) {
+// Basketball scores all the time, so it isn't "any score": a live NBA leg is voided when the
+// margin swings 4+ points or 6+ points go up between its price and the bet.
+export const NBA_SWING = { margin: 4, total: 6 };
+function scoreAt(plays, t) {
+  let last = null;
+  for (const p of plays) {
+    if (!p.wallclock || p.awayScore === undefined) continue;
+    if (new Date(p.wallclock).getTime() <= t) last = p;
+    else break;
+  }
+  return last ? { away: Number(last.awayScore), home: Number(last.homeScore) } : null;
+}
+export function basketballSwing(plays, oddsAt, placedAt) {
+  const from = new Date(oddsAt).getTime() + 3000;
+  const to = new Date(placedAt).getTime() + 3000;
+  const sorted = plays.filter((p) => p.wallclock).sort((a, b) => new Date(a.wallclock) - new Date(b.wallclock));
+  const a = scoreAt(sorted, from) || { away: 0, home: 0 };
+  const b = scoreAt(sorted, to);
+  if (!b) return null;
+  const margin = Math.abs((b.home - b.away) - (a.home - a.away));
+  const total = b.home + b.away - (a.home + a.away);
+  if (margin < NBA_SWING.margin && total < NBA_SWING.total) return null;
+  const last = [...sorted].reverse().find((p) => new Date(p.wallclock).getTime() <= to);
+  return { ...last, swing: { margin, total, from: a, to: b }, type: { text: `${total}-point burst` } };
+}
+
+export function lineMover(plays, oddsAt, placedAt, sportKey = 'americanfootball_nfl') {
+  if (String(sportKey).startsWith('basketball')) return basketballSwing(plays, oddsAt, placedAt);
   const from = new Date(oddsAt).getTime() + 3000;
   const to = new Date(placedAt).getTime() + 3000;
   return (
@@ -44,6 +72,7 @@ export const bigReturn = (p) => {
 export const bigPlay = (p) => (Number(p.statYardage) >= 20 && !KICKS.test(p.type?.text || '')) || bigReturn(p);
 
 export function moverReason(p) {
+  if (p.swing) return `a ${p.swing.total}-point burst (${p.swing.from.away}-${p.swing.from.home} → ${p.swing.to.away}-${p.swing.to.home})`;
   if (!p.scoringPlay && !p.isTurnover && !TURNOVER.test(p.type?.text || '') && bigPlay(p)) {
     if (bigReturn(p)) return `a ${returnYards(p)}-yard ${/punt/i.test(p.type?.text || '') ? 'punt' : 'kick'} return`;
     return p.isPenalty ? `a ${p.statYardage}-yard penalty` : `a ${p.statYardage}-yard gain`;
@@ -144,7 +173,7 @@ export async function openLiveWindow(sb, { playerId, secret, gameId }) {
 
     const { data: act, error: actErr } = await sb.rpc('bbc_activate_live_window', {
       p_window: windowId,
-      p_seconds: WINDOW_SECONDS,
+      p_seconds: String(game.sport_key).startsWith('basketball') ? NBA_WINDOW_SECONDS : WINDOW_SECONDS,
       p_away: L?.awayScore ?? null,
       p_home: L?.homeScore ?? null,
       p_detail: L?.detail || null,
@@ -192,7 +221,7 @@ export async function runLiveChecks(sb, { roomId = null } = {}) {
       for (const leg of list) {
         const placedAt = leg.bbc_bets.created_at;
         const oddsAt = leg.odds_at || new Date(new Date(placedAt).getTime() - 60_000).toISOString();
-        const mover = lineMover(L.plays, oddsAt, placedAt);
+        const mover = lineMover(L.plays, oddsAt, placedAt, game.sport_key);
         if (mover) {
           const { error: vErr } = await sb.rpc('bbc_void_live_leg', { p_leg: leg.id, p_reason: moverReason(mover) });
           if (vErr) throw vErr;

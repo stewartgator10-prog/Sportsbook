@@ -29,8 +29,8 @@ export function readLive(json) {
   const openId = cur && !cur.isScore && !cur.result && !cur.displayResult ? String(cur.id) : null;
   const allDrives = [...(drives.previous || []), ...(cur ? [cur] : [])];
   const seenPlays = new Set();
-  const plays = allDrives
-    .flatMap((d) => (d.plays || []).map((p) => ({ ...p, driveId: d.id })))
+  // Football plays come grouped in drives; basketball has one flat list.
+  const plays = (allDrives.length ? allDrives.flatMap((d) => (d.plays || []).map((p) => ({ ...p, driveId: d.id }))) : json?.plays || [])
     .filter((p) => {
       const k = String(p.id ?? p.sequenceNumber);
       if (seenPlays.has(k)) return false;

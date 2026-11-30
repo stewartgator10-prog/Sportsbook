@@ -71,3 +71,19 @@ test('live: long kick and punt returns void a live leg priced before them; routi
   const fairCatch = { wallclock: at(30), type: { text: 'Punt' }, statYardage: 50, text: 'J.Hekker punts 50 yards to TB 10, fair catch by T.Johnson.' };
   assert.equal(lineMover([fairCatch], at(0), at(40)), null);
 });
+
+test('NBA live: a leg is voided on a 4+ point margin swing or 6+ points scored, not on a lone basket', async () => {
+  const { lineMover, moverReason } = await import('../netlify/lib/live.mjs');
+  const at = (s) => `2026-11-30T20:00:${String(s).padStart(2, '0')}Z`;
+  const plays = [
+    { wallclock: at(5), awayScore: 50, homeScore: 48 },
+    { wallclock: at(20), awayScore: 52, homeScore: 48 }, // one basket
+    { wallclock: at(35), awayScore: 55, homeScore: 48 }, // a three: 7-0 burst since the price
+  ];
+  assert.equal(lineMover(plays.slice(0, 2), at(10), at(25), 'basketball_nba'), null);
+  const m = lineMover(plays, at(10), at(40), 'basketball_nba');
+  assert.equal(m.swing.margin, 5);
+  assert.equal(moverReason(m), 'a 5-point burst (50-48 → 55-48)');
+  // the football rule still applies to football
+  assert.equal(lineMover(plays, at(10), at(40), 'americanfootball_nfl'), null);
+});

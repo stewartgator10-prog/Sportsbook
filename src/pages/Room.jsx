@@ -8,7 +8,7 @@ import { useMoods } from '../hooks/useMoods.js';
 import { useMedia } from '../hooks/useMedia.js';
 import { api, getSeat, saveSeat, forgetSeat } from '../lib/api.js';
 import { fmtBucks } from '../lib/format.js';
-import { LIVE_RESETS, LIVE_SPORTS } from '../lib/sports.js';
+import { LIVE_RESETS } from '../lib/sports.js';
 import { onSlate } from '../lib/day.js';
 import { PROP_MARKETS } from '../lib/props.js';
 import { nick } from '../lib/plain.js';
@@ -366,7 +366,7 @@ export default function Room() {
   // progress, ask every 30 seconds for anything the play-by-play has already decided.
   const settleLive = Object.values(r.legs).some((l) => {
     const g = games[l.game_id];
-    return l.status === 'pending' && LIVE_SETTLE_MARKETS.has(l.market) && g && LIVE_SPORTS.has(g.sport_key) && !g.completed && new Date(g.commence_time).getTime() < Date.now();
+    return l.status === 'pending' && LIVE_SETTLE_MARKETS.has(l.market) && g && String(g.sport_key).startsWith('americanfootball') && !g.completed && new Date(g.commence_time).getTime() < Date.now();
   });
   useEffect(() => {
     if (!isHost || !roomOpen || !settleLive || !seat) return undefined;
