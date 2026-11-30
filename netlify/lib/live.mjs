@@ -3,7 +3,7 @@
 import { fetchEventOdds, mapOddsEvent } from './server.mjs';
 import { ensureEspnId, readLive } from './calls.mjs';
 import { fetchSummaryJson, norm, scorerFromText } from './espn.mjs';
-import { findSgoEvent, hasSgo, parseOuProps, parseTdProps, vetProps } from './sgo.mjs';
+import { LADDER_VERSION, findSgoEvent, hasSgo, parseOuProps, parseTdProps, vetProps } from './sgo.mjs';
 
 export const WINDOW_SECONDS = 90;
 const REUSE_MS = 20_000; // another window refreshed this game this recently: reuse, no credits
@@ -29,10 +29,25 @@ export function lineMover(plays, oddsAt, placedAt) {
 // A 20+ yard gain from scrimmage, or a 20+ yard penalty, moves a live line as much as a score
 // does. Kickoffs and punts don't count (their yardage is the kick, not a swing).
 const KICKS = /kickoff|punt|field goal good|extra point|timeout|end of/i;
-export const bigPlay = (p) => Number(p.statYardage) >= 20 && !KICKS.test(p.type?.text || '');
+// Kick returns: "… D.Meyers to CIN 28 for 26 yards" → 26. A routine kickoff runback is ~25,
+// so only a 40+ yard kickoff return or a 20+ yard punt return counts as a swing.
+export function returnYards(p) {
+  const m = [...String(p.text || '').matchAll(/ for (-?\d+) yards?/g)];
+  return m.length ? Number(m[m.length - 1][1]) : 0;
+}
+export const bigReturn = (p) => {
+  const t = p.type?.text || '';
+  if (/kickoff/i.test(t)) return returnYards(p) >= 40;
+  if (/punt/i.test(t)) return returnYards(p) >= 20;
+  return false;
+};
+export const bigPlay = (p) => (Number(p.statYardage) >= 20 && !KICKS.test(p.type?.text || '')) || bigReturn(p);
 
 export function moverReason(p) {
-  if (!p.scoringPlay && !p.isTurnover && !TURNOVER.test(p.type?.text || '') && bigPlay(p)) return p.isPenalty ? `a ${p.statYardage}-yard penalty` : `a ${p.statYardage}-yard gain`;
+  if (!p.scoringPlay && !p.isTurnover && !TURNOVER.test(p.type?.text || '') && bigPlay(p)) {
+    if (bigReturn(p)) return `a ${returnYards(p)}-yard ${/punt/i.test(p.type?.text || '') ? 'punt' : 'kick'} return`;
+    return p.isPenalty ? `a ${p.statYardage}-yard penalty` : `a ${p.statYardage}-yard gain`;
+  }
   const what = (p.type?.text || 'big play').toLowerCase();
   return `${article(what)} ${what}`;
 }
@@ -111,7 +126,7 @@ export async function openLiveWindow(sb, { playerId, secret, gameId }) {
               const now = new Date().toISOString();
               await sb
                 .from('bbc_games')
-                .update({ props: { ...p, source: 'sports_game_odds', updated_at: now, live_at: now, odds_at: now } })
+                .update({ props: { ...p, source: 'sports_game_odds', ladder: LADDER_VERSION, updated_at: now, live_at: now, odds_at: now } })
                 .eq('id', game.id);
               propsLive = true;
             }

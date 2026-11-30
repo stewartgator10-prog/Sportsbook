@@ -94,7 +94,8 @@ export function matchSgoEvent(events, game) {
 // Consensus odds come back as averages (+1074, +5739) that no book would hang. Snap them to a
 // real sportsbook ladder, always toward the house: plus prices round down (pay a bit less),
 // minus prices round further from even (cost a bit more), never in the bettor's favor.
-const LONG = [2000, 2200, 2500, 2800, 3000, 3500, 4000, 4500, 5000, 6000, 7000, 7500, 8000, 9000, 10000, 12500, 15000, 20000, 25000, 50000];
+const LONG = [2000, 2200, 2500, 2800, 3000, 3500, 4000, 4500, 5000, 5500, 6000, 6500, 7000, 7500, 8000, 9000, 10000, 12500, 15000, 20000, 25000, 30000, 35000, 40000, 50000];
+export const LADDER_VERSION = 1; // bump when the ladder changes, so cached props get re-priced
 const stepFor = (a) => (a < 300 ? 5 : a < 500 ? 10 : a < 1000 ? 25 : 100);
 export function ladder(n) {
   const a = Math.abs(n);

@@ -59,3 +59,15 @@ test('live: a 20+ yard gain voids a live leg priced before it; kicks and short g
   assert.equal(moverReason(fg), 'a field goal missed');
   assert.ok(lineMover([{ wallclock: at(30), type: { text: 'Turnover on Downs' }, statYardage: 1 }], at(0), at(40)));
 });
+
+test('live: long kick and punt returns void a live leg priced before them; routine runbacks do not', async () => {
+  const { lineMover, moverReason } = await import('../netlify/lib/live.mjs');
+  const at = (s) => `2026-11-30T20:00:${String(s).padStart(2, '0')}Z`;
+  const kick = (yds) => ({ wallclock: at(30), type: { text: 'Kickoff' }, statYardage: yds, text: `C.Smyth kicks 63 yards from NO 35 to CIN 2. D.Meyers to CIN ${yds + 2} for ${yds} yards (C.Rumph).` });
+  assert.equal(lineMover([kick(26)], at(0), at(40)), null);
+  assert.equal(moverReason(lineMover([kick(55)], at(0), at(40))), 'a 55-yard kick return');
+  const punt = { wallclock: at(30), type: { text: 'Punt' }, statYardage: 45, text: 'J.Hekker punts 45 yards to TB 20, Center-J.Jansen. T.Johnson to TB 44 for 24 yards (J.Bech).' };
+  assert.equal(moverReason(lineMover([punt], at(0), at(40))), 'a 24-yard punt return');
+  const fairCatch = { wallclock: at(30), type: { text: 'Punt' }, statYardage: 50, text: 'J.Hekker punts 50 yards to TB 10, fair catch by T.Johnson.' };
+  assert.equal(lineMover([fairCatch], at(0), at(40)), null);
+});

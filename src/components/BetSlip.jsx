@@ -18,7 +18,8 @@ export default function BetSlip({ legs, bankroll, frozen, onRemove, onClear, onP
   // Live legs need their game's window to still be open when the ticket goes in.
   const closedLive = legs.filter((l) => l.live && l.type === 'game' && !liveOpen(l.game_id));
   const amt = Number(stake) || 0;
-  const dec = parlayDecimal(legs);
+  // A parlay pays the American price it shows (the server locks in that same price).
+  const dec = legs.length > 1 ? amToDec(decToAm(parlayDecimal(legs))) : parlayDecimal(legs);
   const total = effective === 'singles' ? amt * legs.length : amt;
   const toWin = effective === 'singles' ? legs.reduce((s, l) => s + amt * amToDec(l.price), 0) : amt * dec;
   const over = total > Number(bankroll);

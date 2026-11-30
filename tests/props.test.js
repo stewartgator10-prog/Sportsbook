@@ -73,5 +73,6 @@ test('props on someone who never played are refunded at grading', () => {
 test('prop prices snap to a real sportsbook ladder', async () => {
   const { ladder } = await import('../netlify/lib/sgo.mjs');
   // always toward the house: plus prices down, minus prices further from even
-  assert.deepEqual([1074, 5739, 2049, 3349, 761, 185, -111, -142, 113, -336, 2290, 2800].map(ladder), [1000, 5000, 2000, 3000, 750, 185, -115, -145, 110, -340, 2200, 2800]);
+  assert.deepEqual([1074, 5739, 2049, 3349, 761, 185, -111, -142, 113, -336, 2290, 2800].map(ladder), [1000, 5500, 2000, 3000, 750, 185, -115, -145, 110, -340, 2200, 2800]);
+  assert.deepEqual([6700, 49000, 31000].map(ladder), [6500, 40000, 30000]);
 });
