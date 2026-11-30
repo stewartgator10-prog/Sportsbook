@@ -33,6 +33,8 @@ import Recap from '../components/Recap.jsx';
 import { useAuth } from '../lib/account.jsx';
 import AccountButton from '../components/AccountSheet.jsx';
 
+const TD_MARKETS = new Set(['player_td', 'player_first_td']);
+
 function JoinRoom({ room, players, onJoined }) {
   const toast = useToast();
   const auth = useAuth();
@@ -330,6 +332,22 @@ export default function Room() {
     const t = setTimeout(() => api.botsTurn(seat, 'prop').catch(() => {}), 5000);
     return () => clearTimeout(t);
   }, [freshHits, isHost, hasBots, roomOpen, seat]);
+  // Touchdown watch: while Anytime / First TD picks ride on a game in progress, ask every
+  // 30 seconds whether one of those players just scored, so the bots can react live.
+  const tdWatch = Object.values(r.legs).some((l) => {
+    const g = games[l.game_id];
+    return l.status === 'pending' && TD_MARKETS.has(l.market) && !l.hype_at && g && !g.completed && new Date(g.commence_time).getTime() < Date.now();
+  });
+  useEffect(() => {
+    if (!isHost || !hasBots || !roomOpen || !tdWatch || !seat) return undefined;
+    const ping = () => api.botsTurn(seat, 'td').catch(() => {});
+    const first = setTimeout(ping, 4000);
+    const t = setInterval(ping, 30_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(t);
+    };
+  }, [tdWatch, isHost, hasBots, roomOpen, seat]);
   const newestWindow = Object.values(r.windows)
     .filter((w) => w.status === 'open' && new Date(w.closes_at).getTime() > Date.now() + 30_000)
     .sort((a, b) => new Date(b.closes_at) - new Date(a.closes_at))[0]?.id;

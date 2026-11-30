@@ -2,6 +2,9 @@
 // Throttled per room (about once a minute; a few seconds when a Quick Call just opened).
 import { adminClient, json, publicClient } from '../lib/server.mjs';
 import { anthropicKey } from '../lib/env.mjs';
+import { TD_MARKETS, matchTdLegs, quarter, tdScores } from '../lib/tdwatch.mjs';
+import { ensureEspnId, readLive } from '../lib/calls.mjs';
+import { fetchSummaryJson } from '../lib/espn.mjs';
 import { PROP_MARKETS, buildMenu, decideActions, fallbackActions, fallbackTrash, trashTalk } from '../lib/bots.mjs';
 
 const REACTIONS = ['🔥', '😂', '🧊', '💀', '🙏', '🐐'];
@@ -86,6 +89,11 @@ async function claimHits(sb, room, players) {
     .is('hype_at', null)
     .gt('graded_at', since)
     .select('id, bet_id, game_id, market, selection, label, ai_suggestion');
+  return buildHits(sb, room, players, won || []);
+}
+
+// Winning legs → hit descriptions for the prompt. live: { [legId]: { when } } for mid-game TDs.
+async function buildHits(sb, room, players, won, live = {}) {
   if (!won?.length) return [];
   const betIds = [...new Set(won.map((l) => l.bet_id))];
   const [{ data: bets }, { data: legs }, { data: others }] = await Promise.all([
@@ -111,6 +119,7 @@ async function claimHits(sb, room, players) {
             .map((x) => ({ nickname: x.p.nickname, is_bot: x.p.is_bot, label: x.label }))
         : [];
       return {
+        live: live[l.id] || null,
         label: l.label,
         reason: l.ai_suggestion?.reason || null,
         owner: owner.nickname,
@@ -128,21 +137,23 @@ async function claimHits(sb, room, players) {
     .slice(0, 4);
 }
 
-async function propTalk(sb, room) {
+async function roomCast(sb, room) {
   const { data: players } = await sb.from('bbc_players').select('id, nickname, is_bot, bot_persona').eq('room_id', room.id);
-  const bots = (players || []).filter((p) => p.is_bot);
-  if (!bots.length) return { ok: true, skipped: 'no bots' };
-  const hits = await claimHits(sb, room, players);
-  if (!hits.length) return { ok: true, skipped: 'no new hits' };
+  return { players: players || [], bots: (players || []).filter((p) => p.is_bot) };
+}
+
+// One round of chatter about what just happened (prop hits, live TDs, busted First TD picks).
+async function talk(sb, room, players, bots, hits, busts = []) {
   const { data: chat } = await sb.from('bbc_events').select('player_id, message').eq('room_id', room.id).in('kind', ['chat', 'bot_chat']).order('id', { ascending: false }).limit(6);
   const nick = Object.fromEntries(players.map((p) => [p.id, p.nickname]));
-  const ctx = { bots, hits, recent: (chat || []).map((e) => `${nick[e.player_id] || 'Someone'}: "${e.message}"`), maxLines: Math.min(bots.length, hits.length >= 3 ? 3 : 2) };
+  const n = hits.length + busts.length;
+  const ctx = { bots, hits, busts, recent: (chat || []).map((e) => `${nick[e.player_id] || 'Someone'}: "${e.message}"`), maxLines: Math.min(bots.length, n >= 3 ? 3 : 2) };
   let lines = [];
   let source = 'haiku';
   try {
     lines = anthropicKey() ? await trashTalk(ctx) : [];
   } catch (e) {
-    console.error('bots: prop talk failed', e);
+    console.error('bots: trash talk failed', e);
   }
   if (!lines.length) {
     source = 'fallback';
@@ -155,10 +166,91 @@ async function propTalk(sb, room) {
     const msg = String(l.message || '').replace(/\s+/g, ' ').trim().slice(0, 110);
     if (!bot || !msg || spoke.has(bot.id)) continue;
     spoke.add(bot.id);
-    await sb.from('bbc_events').insert({ room_id: room.id, kind: 'bot_chat', player_id: bot.id, message: msg, payload: { about: 'prop_hit' } });
+    await sb.from('bbc_events').insert({ room_id: room.id, kind: 'bot_chat', player_id: bot.id, message: msg, payload: { about: hits.some((h) => h.live) || busts.length ? 'live_td' : 'prop_hit' } });
     done.push(`${bot.nickname}: ${msg}`);
   }
-  return { ok: true, source, hits: hits.map((h) => h.label), done };
+  return { source, done };
+}
+
+async function propTalk(sb, room) {
+  const { players, bots } = await roomCast(sb, room);
+  if (!bots.length) return { ok: true, skipped: 'no bots' };
+  const hits = await claimHits(sb, room, players);
+  if (!hits.length) return { ok: true, skipped: 'no new hits' };
+  return { ok: true, hits: hits.map((h) => h.label), ...(await talk(sb, room, players, bots, hits)) };
+}
+
+// Mid-game: a player with an open Anytime / First TD pick in this room just scored.
+async function tdTalk(sb, room) {
+  const { players, bots } = await roomCast(sb, room);
+  if (!bots.length) return { ok: true, skipped: 'no bots' };
+  // ESPN is free, but one check per room every 20 seconds is plenty.
+  const { data: claimed } = await sb
+    .from('bbc_rooms')
+    .update({ td_watch_at: new Date().toISOString() })
+    .eq('id', room.id)
+    .or(`td_watch_at.is.null,td_watch_at.lt.${new Date(Date.now() - 20_000).toISOString()}`)
+    .select('id');
+  if (!claimed?.length) return { ok: true, skipped: 'throttled' };
+
+  const { data: legs } = await sb
+    .from('bbc_bet_legs')
+    .select('id, bet_id, game_id, market, selection, label, ai_suggestion, bbc_bets!inner(created_at)')
+    .eq('room_id', room.id)
+    .eq('status', 'pending')
+    .in('market', TD_MARKETS)
+    .is('hype_at', null);
+  if (!legs?.length) return { ok: true, skipped: 'no open TD picks' };
+  const { data: games } = await sb
+    .from('bbc_games')
+    .select('*')
+    .in('id', [...new Set(legs.map((l) => l.game_id))])
+    .eq('completed', false)
+    .lte('commence_time', new Date().toISOString());
+  if (!games?.length) return { ok: true, skipped: 'no games in progress' };
+
+  const hitLegs = [];
+  const bustLegs = [];
+  for (const g of games) {
+    try {
+      const id = await ensureEspnId(sb, g);
+      if (!id) continue;
+      const L = readLive(await fetchSummaryJson(g.sport_key, id));
+      const mine = legs.filter((l) => l.game_id === g.id).map((l) => ({ ...l, betAt: l.bbc_bets.created_at }));
+      const m = matchTdLegs(mine, tdScores(L));
+      hitLegs.push(...m.hits);
+      bustLegs.push(...m.busted);
+    } catch (e) {
+      console.error('td watch', g.id, e.message);
+    }
+  }
+  const all = [...hitLegs, ...bustLegs];
+  if (!all.length) return { ok: true, skipped: 'no new touchdowns' };
+  // Claim before talking, so a TD is only ever talked about once (and not again when it grades).
+  const { data: mark } = await sb
+    .from('bbc_bet_legs')
+    .update({ hype_at: new Date().toISOString() })
+    .in('id', all.map((x) => x.leg.id))
+    .is('hype_at', null)
+    .select('id');
+  const ok = new Set((mark || []).map((x) => x.id));
+  const liveHits = hitLegs.filter((x) => ok.has(x.leg.id));
+  const byId = Object.fromEntries(players.map((p) => [p.id, p]));
+  const { data: bustBets } = bustLegs.length
+    ? await sb.from('bbc_bets').select('id, player_id').in('id', bustLegs.map((x) => x.leg.bet_id))
+    : { data: [] };
+  const busts = bustLegs
+    .filter((x) => ok.has(x.leg.id))
+    .map((x) => {
+      const p = byId[(bustBets || []).find((b) => b.id === x.leg.bet_id)?.player_id];
+      return p ? { nickname: p.nickname, is_bot: p.is_bot, label: x.leg.label, scorer: x.score.name } : null;
+    })
+    .filter(Boolean)
+    .slice(0, 4);
+  const live = Object.fromEntries(liveHits.map((x) => [x.leg.id, { when: [quarter(x.score), x.score.text].filter(Boolean).join(', ') }]));
+  const hits = (await buildHits(sb, room, players, liveHits.map((x) => x.leg), live)).map((h) => ({ ...h, reason: null }));
+  if (!hits.length && !busts.length) return { ok: true, skipped: 'already talked about' };
+  return { ok: true, hits: hits.map((h) => h.label), busts: busts.map((b) => b.label), ...(await talk(sb, room, players, bots, hits, busts)) };
 }
 
 async function execute(sb, pub, state, menu, actions, secrets) {
@@ -237,6 +329,7 @@ export default async (req) => {
   if (room.status !== 'open') return json({ ok: true, skipped: 'closed' });
   // A player prop just hit: one round of trash talk (chat only, so it runs after time's up too).
   if (body.reason === 'prop') return json(await propTalk(sb, room));
+  if (body.reason === 'td') return json(await tdTalk(sb, room));
   if (room.ends_at && new Date(room.ends_at).getTime() <= Date.now()) return json({ ok: true, skipped: 'time is up' });
 
   // Full Haiku turns: at most once a minute per room. Quick Call answers skip the throttle

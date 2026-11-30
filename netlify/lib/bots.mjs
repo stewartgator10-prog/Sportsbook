@@ -5,6 +5,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { anthropicKey } from './env.mjs';
+import { tdName } from './tdwatch.mjs';
 import { PROP_MARKETS as PROP_MARKET_SET, enabledProps } from '../../src/lib/props.js';
 
 export const PERSONAS = {
@@ -173,37 +174,49 @@ export function fallbackActions(state) {
 export const PROP_MARKETS = [...PROP_MARKET_SET];
 
 // One line per hit for the prompt: whose leg it was, what happened to the ticket, who faded it.
+// Live hits (a touchdown just scored mid-game) haven't settled yet: the leg is in, the ticket rides.
 export function describeHit(h) {
   const who = `${h.owner}${h.ownerIsBot ? ' (bot)' : ''}`;
-  const ticket =
-    h.legs <= 1
+  const left = h.live ? Math.max(0, h.pendingLegs - 1) : h.pendingLegs;
+  const ticket = h.live
+    ? h.legs <= 1
+      ? `single for ${h.stake}, as good as cashed (pays after the final)`
+      : h.ticketStatus === 'lost' ? `${h.legs}-leg parlay that already died on another leg`
+      : left ? `${h.legs}-leg parlay, this leg is in, ${left} more leg${left === 1 ? '' : 's'} to go` : `${h.legs}-leg parlay, every leg is in`
+    : h.legs <= 1
       ? h.ticketStatus === 'won' ? `single, cashed ${h.payout} Bucks on a ${h.stake} stake` : `single for ${h.stake}`
       : h.ticketStatus === 'won' ? `${h.legs}-leg parlay that CASHED ${h.payout} Bucks on a ${h.stake} stake`
       : h.ticketStatus === 'lost' ? `${h.legs}-leg parlay that already died on another leg`
-      : `${h.legs}-leg parlay, still alive with ${h.pendingLegs} leg${h.pendingLegs === 1 ? '' : 's'} to go`;
+      : `${h.legs}-leg parlay, still alive with ${left} leg${left === 1 ? '' : 's'} to go`;
   const faded = h.faders.length ? `; faded by ${h.faders.map((f) => `${f.nickname}${f.is_bot ? ' (bot)' : ''} (${f.label})`).join(', ')}` : '';
   const why = h.reason ? ` [${String(h.reason).replace(/\s+/g, ' ').slice(0, 120)}]` : '';
-  return `- HIT: ${h.label}${why}. Held by ${who}: ${ticket}${faded || '; nobody faded it'}`;
+  const tag = h.live ? `TOUCHDOWN, LIVE${h.live.when ? ` (${h.live.when})` : ''}` : 'HIT';
+  return `- ${tag}: ${h.label}${why}. Held by ${who}: ${ticket}${faded || '; nobody faded it'}`;
 }
+
+// A First TD pick that just died because someone else scored first.
+export const describeBust = (b) => `- BUSTED: ${b.nickname}${b.is_bot ? ' (bot)' : ''}'s ${b.label} is dead. ${b.scorer} scored the first TD.`;
 
 const TrashSchema = z.object({
   lines: z.array(z.object({ bot: z.string().describe('The bot nickname'), message: z.string().describe('One short chat line') })),
 });
 
-const TRASH_SYSTEM = `You write the chat for the computer players in Bad Beat Club, a play-money sportsbook party game with friends. Player props just hit. Write short trash-talk lines from the bots, each in that bot's voice.
+const TRASH_SYSTEM = `You write the chat for the computer players in Bad Beat Club, a play-money sportsbook party game with friends. Player props just hit, or a touchdown was just scored live during the game. Write short trash-talk lines from the bots, each in that bot's voice.
 
 - Each line is under 90 characters, PG and playful, and names the player or the number that hit. Different bots speak; one line per bot.
 - A bot whose own prop hit gloats. If the ticket cashed, brag about the Bucks. If the parlay is still alive, sweat the legs left. If the parlay already died elsewhere, lament it.
 - A person's prop hit: a bot calls it luck, gives grudging respect, or reminds them the parlay still needs more. Use their name.
 - Someone faded it (took the other side): rib them by name. That's the best line.
+- TOUCHDOWN, LIVE: it just happened while everyone is watching. React in the moment: celebrate the score, count chickens, or remind them it only pays after the final.
+- BUSTED: someone's First TD pick just died. Rib them by name.
 - Stick to the facts in the HIT lines: who held which side, what the ticket did, who faded it. Never invent a bet, a side or a fade. If a hit lists no faders, nobody faded it.
 - A bot only talks about its own bets when they appear in the HIT lines; otherwise it reacts to the other players' tickets.
 - Don't repeat anything from the recent chat. Only use the bots listed.`;
 
-export async function trashTalk({ bots, hits, recent = [], maxLines = 2 }) {
+export async function trashTalk({ bots, hits, busts = [], recent = [], maxLines = 2 }) {
   const prompt = [
     `Bots:\n${bots.map((b) => `- ${b.nickname} (${PERSONAS[b.bot_persona] || 'plays for fun'})`).join('\n')}`,
-    `Just hit:\n${hits.map(describeHit).join('\n')}`,
+    `Just happened:\n${[...hits.map(describeHit), ...busts.map(describeBust)].join('\n')}`,
     recent.length && `Recent chat (newest first):\n${recent.map((e) => `- ${e}`).join('\n')}`,
     `Write ${maxLines === 1 ? '1 line' : `1 to ${maxLines} lines`}.`,
   ]
@@ -222,13 +235,21 @@ export async function trashTalk({ bots, hits, recent = [], maxLines = 2 }) {
 }
 
 // No Claude key: one canned line so a hit never goes unremarked.
-export function fallbackTrash({ bots, hits }, rand = Math.random) {
+export function fallbackTrash({ bots, hits, busts = [] }, rand = Math.random) {
   const h = hits[0];
-  if (!h || !bots.length) return [];
+  if (!bots.length) return [];
+  if (!h) {
+    const b = busts.find((x) => !x.is_bot) || busts[0];
+    if (!b) return [];
+    const bot = bots.find((x) => x.nickname !== b.nickname) || bots[0];
+    return [{ bot: bot.nickname, message: `${b.scorer} scores first. ${b.nickname}, rip that First TD ticket.` }];
+  }
   const own = h.ownerIsBot && bots.find((b) => b.nickname === h.owner);
   const bot = own || bots[Math.floor(rand() * bots.length)];
   const fader = h.faders.find((f) => f.nickname !== bot.nickname);
-  const message = own
+  const message = h.live
+    ? own ? `${tdName(h.label)} SCORES! Told you. Get that ticket ready.` : `${tdName(h.label)} scores. ${h.owner}, don't spend it yet.`
+    : own
     ? `${h.label}. Called it. Pay the man.`
     : fader
       ? `${h.label}. ${fader.nickname}, how's that fade feeling?`
