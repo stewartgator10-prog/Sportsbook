@@ -5,10 +5,10 @@ import numpy as np
 here = os.path.dirname(os.path.abspath(__file__))
 TOTAL, LEAD, SR = 60.0, 1.4, 44100
 PAUSES = {  # (scene, word) -> seconds of extra silence after that word
-    ('open', 'CLUB!'): 0.5, ('room', 'rights.'): 0.3, ('lines', 'swings!'): 0.4,
-    ('items', 'twist...'): 0.3, ('items', 'ITEMS!'): 0.6, ('items', 'ticket!'): 0.7, ('items', 'buddy!'): 0.7,
-    ('items', 'parlay!'): 0.7, ('items', 'it...'): 0.3, ('items', 'SHELL!'): 1.2, ('items', 'coming!'): 0.5,
-    ('calls', 'pass?'): 0.3, ('calls', 'GOLD.'): 0.5, ('crown', 'ball.'): 0.5,
+    ('open', 'CLUB!'): 0.5, ('room', 'rights.'): 0.2, ('lines', 'swings!'): 0.25,
+    ('items', 'twist...'): 0.3, ('items', 'ITEMS!'): 0.4, ('items', 'ticket!'): 0.45, ('items', 'buddy!'): 0.45,
+    ('items', 'parlay!'): 0.45, ('items', 'it...'): 0.3, ('items', 'SHELL!'): 0.9, ('items', 'coming!'): 0.5,
+    ('calls', 'pass?'): 0.3, ('calls', 'GOLD.'): 0.5, ('crown', 'night.'): 0.3,
 }
 d = json.load(open(os.path.join(here, 'audio', 'vo.words.json')))
 flat = [(sc['id'], w) for sc in d['scenes'] for w in sc['words']]
