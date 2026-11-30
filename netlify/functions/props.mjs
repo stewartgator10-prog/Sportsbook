@@ -9,7 +9,7 @@ import { ensureEspnId } from '../lib/calls.mjs';
 import { fetchRoster, fetchSummaryJson, injuryReport, summaryTeams, withMatchup } from '../lib/espn.mjs';
 
 const TTL_MS = 2 * 3600_000;
-const SPORTS = new Set(['americanfootball_nfl']);
+const SPORTS = new Set(['americanfootball_nfl', 'basketball_nba']);
 
 async function fromSgo(sb, game) {
   if (!hasSgo()) return null;
@@ -57,7 +57,7 @@ export default async (req) => {
   }
   const { data: game } = await sb.from('bbc_games').select('*').eq('id', gameId).single();
   if (!game) return json({ error: 'Game not found.' }, 404);
-  if (!SPORTS.has(game.sport_key)) return json({ error: 'Player props are NFL only for now.' }, 400);
+  if (!SPORTS.has(game.sport_key)) return json({ error: 'Player props are NFL and NBA only for now.' }, 400);
 
   // cached props from before over/unders existed (no `ou`), or priced before the current
   // sportsbook ladder, count as stale

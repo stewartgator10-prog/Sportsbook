@@ -5,13 +5,13 @@ import { usePro } from '../hooks/usePro.js';
 import Explainer from './Explainer.jsx';
 import { api } from '../lib/api.js';
 
-// NFL cards fetch their props once (cached on the server) so the card can show records and QBs.
+// NFL and NBA cards fetch their props once (cached on the server) so the card can show records (and QBs).
 const asked = new Set();
 import { sportByKey, LIVE_SPORTS } from '../lib/sports.js';
 import PlayerProps from './PlayerProps.jsx';
 import { splitTeam } from '../lib/teams.js';
 import { onSlate } from '../lib/day.js';
-import { enabledProps } from '../lib/props.js';
+import { PROP_SPORTS, enabledProps, propSport } from '../lib/props.js';
 
 export function gameLeg(game, market, outcome) {
   const label =
@@ -115,7 +115,7 @@ function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayer
             {propCount} prop{propCount === 1 ? '' : 's'}
           </button>
         )}
-        {game.sport_key === 'americanfootball_nfl' && !game.is_demo && enabledProps(room, game.id).size > 0 && (!started || (liveOpen && live.open.props_live)) && (
+        {PROP_SPORTS.has(game.sport_key) && !game.is_demo && enabledProps(room, game.id).size > 0 && (!started || (liveOpen && live.open.props_live)) && (
           <button type="button" className={`link td-link ${playersOpen ? 'on' : ''}`} onClick={onShowPlayers} aria-expanded={playersOpen}>
             🏈 Player props
           </button>
@@ -211,7 +211,7 @@ function PickButton({ game, market, outcome, selected, onPick, locked, big = fal
 function SimpleCard({ game, selected, onPick, live, now, onGoLive, going, room, playersOpen, onShowPlayers, propCount, onShowProps }) {
   const [more, setMore] = useState(false);
   useEffect(() => {
-    if (game.sport_key !== 'americanfootball_nfl' || game.is_demo || game.props?.matchup || asked.has(game.id)) return;
+    if (!PROP_SPORTS.has(game.sport_key) || game.is_demo || game.props?.matchup || asked.has(game.id)) return;
     if (new Date(game.commence_time).getTime() <= Date.now()) return;
     asked.add(game.id);
     api.loadProps(game.id).catch(() => {});
@@ -224,7 +224,7 @@ function SimpleCard({ game, selected, onPick, live, now, onGoLive, going, room, 
   const find = (m, name) => o[m]?.find((x) => x.name === name);
   const hasScore = game.home_score !== null && game.home_score !== undefined;
   const tag = primetime(game);
-  const props = game.sport_key === 'americanfootball_nfl' && !game.is_demo && enabledProps(room, game.id).size > 0 && (!started || (liveOpen && live.open.props_live));
+  const props = PROP_SPORTS.has(game.sport_key) && !game.is_demo && enabledProps(room, game.id).size > 0 && (!started || (liveOpen && live.open.props_live));
   const spreads = find('spreads', game.away_team) || find('spreads', game.home_team);
   const totals = find('totals', 'Over');
   return (
@@ -258,7 +258,7 @@ function SimpleCard({ game, selected, onPick, live, now, onGoLive, going, room, 
       )}
       {props && (
         <button type="button" className={`sg-scorers ${playersOpen ? 'on' : ''}`} onClick={onShowPlayers} aria-expanded={playersOpen}>
-          🏈 Who scores tonight? <span aria-hidden="true">{playersOpen ? '▴' : '▾'}</span>
+          {propSport(game.sport_key) === 'basketball' ? '🏀 Big nights: points, boards, threes' : '🏈 Who scores tonight?'} <span aria-hidden="true">{playersOpen ? '▴' : '▾'}</span>
         </button>
       )}
       {(spreads || totals || propCount > 0) && (

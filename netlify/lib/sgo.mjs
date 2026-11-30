@@ -197,6 +197,12 @@ export const OU_STATS = {
   passing_yards: 'pass_yds',
   rushing_yards: 'rush_yds',
   receiving_yards: 'rec_yds',
+  receiving_receptions: 'receptions',
+  // NBA
+  points: 'points',
+  rebounds: 'rebounds',
+  assists: 'assists',
+  threePointersMade: 'threes',
 };
 
 // { pass_tds: [{ id, name, team, line, over, under }], pass_yds: [...], rush_yds: [...], rec_yds: [...] }

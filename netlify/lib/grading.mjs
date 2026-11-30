@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { anthropicKey, oddsKey } from './env.mjs';
 import { ESPN_PATHS, etDate, fetchScoreboard, fetchSummary, fetchSummaryJson, firstTouchdownScorer, matchEvent, norm, personKey } from './espn.mjs';
-import { readLive } from './calls.mjs';
+import { ensureEspnId, readLive } from './calls.mjs';
 import { fetchEventById, fetchEventsInWindow, hasSgo, matchSgoEvent, parseResult } from './sgo.mjs';
 
 // Typical game length (minutes) before it's worth checking the paid sources for a final.
@@ -330,6 +330,11 @@ export const OU_MARKETS = {
   player_pass_yds: { cat: 'passing', label: 'YDS', what: 'passing yards' },
   player_rush_yds: { cat: 'rushing', label: 'YDS', what: 'rushing yards' },
   player_rec_yds: { cat: 'receiving', label: 'YDS', what: 'receiving yards' },
+  player_receptions: { cat: 'receiving', label: 'REC', what: 'receptions' },
+  player_points: { label: 'PTS', what: 'points' },
+  player_rebounds: { label: 'REB', what: 'rebounds' },
+  player_assists: { label: 'AST', what: 'assists' },
+  player_threes: { label: '3PT', what: 'threes made', made: true },
 };
 const playerKey = personKey;
 
@@ -350,9 +355,10 @@ export function gradeStat(players, market, name, side, line) {
   const m = OU_MARKETS[market];
   const key = playerKey(name);
   const mine = players.filter((p) => playerKey(p.name) === key);
-  if (!mine.length) return { status: 'void', value: null, reason: `${name} didn't play` };
-  const row = mine.find((p) => p.cat === m.cat);
-  const value = row ? parseFloat(String(row.stats[m.label] ?? '0').replace(/[^\d.-]/g, '')) || 0 : 0;
+  if (!mine.length || mine.every((p) => p.dnp)) return { status: 'void', value: null, reason: `${name} didn't play` };
+  const row = m.cat ? mine.find((p) => p.cat === m.cat) : mine.find((p) => p.stats?.[m.label] !== undefined);
+  const raw = String(row?.stats?.[m.label] ?? '0');
+  const value = m.made ? parseInt(raw.split('-')[0], 10) || 0 : parseFloat(raw.replace(/[^\d.-]/g, '')) || 0;
   const over = value > line;
   const status = value === line ? 'void' : (side === 'over') === over ? 'won' : 'lost';
   return { status, value, reason: `ESPN box score: ${name} finished with ${value} ${m.what}` };
@@ -361,7 +367,7 @@ export function gradeStat(players, market, name, side, line) {
 export async function statPass(sb, result) {
   const { data: legs } = await sb
     .from('bbc_bet_legs')
-    .select('game_id, market, selection, point, label, bbc_games!inner(id, sport_key, espn_event_id, completed)')
+    .select('game_id, market, selection, point, label, bbc_games!inner(id, sport_key, espn_event_id, completed, commence_time, home_team, away_team)')
     .in('market', [...Object.keys(OU_MARKETS), 'player_td', 'player_first_td'])
     .eq('status', 'pending')
     .eq('bbc_games.completed', true)
@@ -372,8 +378,9 @@ export async function statPass(sb, result) {
   for (const [gameId, list] of Object.entries(byGame)) {
     try {
       const g = list[0].bbc_games;
-      if (!g.espn_event_id) continue;
-      const L = readLive(await fetchSummaryJson(g.sport_key, g.espn_event_id));
+      const espnId = g.espn_event_id || (await ensureEspnId(sb, { ...g, id: gameId }));
+      if (!espnId) continue;
+      const L = readLive(await fetchSummaryJson(g.sport_key, espnId));
       if (!L.completed || !L.players.length) continue;
       const done = new Set();
       for (const l of list) {

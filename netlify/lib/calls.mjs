@@ -47,7 +47,7 @@ export function readLive(json) {
     for (const cat of t.statistics || []) {
       for (const a of cat.athletes || []) {
         const stats = Object.fromEntries((cat.labels || []).map((l, i) => [l, a.stats?.[i]]));
-        players.push({ name: a.athlete?.displayName, team: t.team?.displayName, cat: cat.name, stats });
+        players.push({ name: a.athlete?.displayName, team: t.team?.displayName, cat: cat.name, stats, dnp: !!a.didNotPlay || !a.stats?.length });
       }
     }
   }

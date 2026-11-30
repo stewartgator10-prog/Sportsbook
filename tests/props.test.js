@@ -42,7 +42,7 @@ test('a game uses its own prop picks, otherwise the room default', () => {
   const room = { prop_markets: { default: ['anytime', 'pass_yds'], games: { g2: ['rush_yds'] } } };
   assert.deepEqual([...enabledProps(room, 'g1')], ['anytime', 'pass_yds']);
   assert.deepEqual([...enabledProps(room, 'g2')], ['rush_yds']);
-  assert.equal(enabledProps({}, 'g1').size, 6);
+  assert.equal(enabledProps({}, 'g1').size, 11); // every kind: 6 football + receptions + 4 basketball
 });
 
 import { parseTdProps, vetProps } from '../netlify/lib/sgo.mjs';

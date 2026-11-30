@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api.js';
 import { fmtAm } from '../lib/format.js';
-import { PROP_TYPES, enabledProps, propByKey } from '../lib/props.js';
+import { PROP_TYPES, enabledProps, propByKey, propSport, propTypesFor } from '../lib/props.js';
 import { getsBack, nick } from '../lib/plain.js';
 import { usePro } from '../hooks/usePro.js';
 
@@ -65,10 +65,12 @@ export function rolesFrom(props) {
 }
 
 // Plain words for one side of an over/under ("throws 2+ TDs", "56+ yards").
+const UNIT = { receptions: 'catches', points: 'points', rebounds: 'rebounds', assists: 'assists', threes: 'threes' };
 function ouWords(type, line, side) {
   const n = Math.floor(line);
   if (type.key === 'pass_tds') return side === 'over' ? `Throws ${n + 1}+ TDs` : n === 0 ? 'Throws no TDs' : `Throws ${n} or fewer`;
-  return side === 'over' ? `${Math.ceil(line)}+ yards` : `Under ${Math.ceil(line)}`;
+  const unit = UNIT[type.key] || 'yards';
+  return side === 'over' ? `${Math.ceil(line)}+ ${unit}` : `Under ${Math.ceil(line)}`;
 }
 
 const TABS = [
@@ -76,6 +78,10 @@ const TABS = [
   ['passing', '🎯 Passing'],
   ['rushing', '🏃 Rushing'],
   ['receiving', '🙌 Receiving'],
+  ['points', '🏀 Points'],
+  ['rebounds', '🙌 Rebounds'],
+  ['assists', '🤝 Assists'],
+  ['threes', '👌 Threes'],
 ];
 
 // Player props for one NFL game: TD scorers plus passing / rushing / receiving over-unders,
@@ -105,7 +111,7 @@ export default function PlayerProps({ game, room, selected, onPick, liveOpen = f
   }, [game.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // tabs that are switched on and have lines
-  const types = PROP_TYPES.filter((t) => on.has(t.key));
+  const types = propTypesFor(game.sport_key).filter((t) => on.has(t.key));
   const count = (t) => (t.tab === 'td' ? (props[t.key] || []).length : (props.ou?.[t.key] || []).length);
   const tabs = TABS.filter(([id]) => types.some((t) => t.tab === id && count(t) > 0));
   const [tab, setTab] = useState(null);
@@ -169,7 +175,7 @@ export default function PlayerProps({ game, room, selected, onPick, liveOpen = f
   return (
     <section id={`pp-${game.id}`} className={`player-props ${pro ? '' : 'simple'}`} aria-label="Player props">
       <header className="pp-head">
-        <h3>{pro ? 'Player props' : 'Who scores tonight?'}</h3>
+        <h3>{pro ? 'Player props' : propSport(game.sport_key) === 'basketball' ? 'Big nights tonight' : 'Who scores tonight?'}</h3>
         {tabs.length > 0 && <input className="pp-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a player or team" aria-label="Find a player" />}
       </header>
       {tabs.length > 1 && (

@@ -23,6 +23,11 @@ const OU_MENU = [
   ['pass_yds', 'player_pass_yds', 'passing yards', 'pyd', 2],
   ['rush_yds', 'player_rush_yds', 'rushing yards', 'ryd', 3],
   ['rec_yds', 'player_rec_yds', 'receiving yards', 'cyd', 4],
+  ['receptions', 'player_receptions', 'catches', 'rec', 3],
+  ['points', 'player_points', 'points', 'pts', 4],
+  ['rebounds', 'player_rebounds', 'rebounds', 'reb', 3],
+  ['assists', 'player_assists', 'assists', 'ast', 3],
+  ['threes', 'player_threes', 'threes made', 'thr', 3],
 ];
 
 // Everything a bot could do this turn, as short refs → concrete actions.

@@ -18,6 +18,11 @@ const STAT = {
   player_pass_yds: 'passing yards',
   player_rush_yds: 'rushing yards',
   player_rec_yds: 'receiving yards',
+  player_receptions: 'catches',
+  player_points: 'points',
+  player_rebounds: 'rebounds',
+  player_assists: 'assists',
+  player_threes: 'threes',
 };
 const playerName = (label) => String(label || '').replace(/ (anytime|first) TD$/i, '').split(/ (?:Over|Under) /)[0];
 
@@ -52,7 +57,12 @@ export function plainLeg(leg, sportKey = '') {
     }
     case 'player_pass_yds':
     case 'player_rush_yds':
-    case 'player_rec_yds': {
+    case 'player_rec_yds':
+    case 'player_receptions':
+    case 'player_points':
+    case 'player_rebounds':
+    case 'player_assists':
+    case 'player_threes': {
       const over = String(leg.selection).endsWith('|over');
       return over ? `${playerName(leg.label)} ${Math.ceil(p)}+ ${STAT[leg.market]}` : `${playerName(leg.label)} under ${Math.ceil(p)} ${STAT[leg.market]}`;
     }
