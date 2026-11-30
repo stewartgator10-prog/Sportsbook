@@ -164,5 +164,11 @@ export const api = {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ sports }),
     }).then((r) => (r.ok ? r.json() : null)),
+  liveSettle: (seat) =>
+    fetch('/api/live-settle', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ playerId: seat.playerId, secret: seat.secret }),
+    }).then((r) => (r.ok ? r.json() : null)),
   syncScores: () => fetch('/api/scores', { method: 'POST' }).then((r) => (r.ok ? r.json() : null)),
 };

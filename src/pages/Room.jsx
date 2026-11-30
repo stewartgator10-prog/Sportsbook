@@ -8,7 +8,7 @@ import { useMoods } from '../hooks/useMoods.js';
 import { useMedia } from '../hooks/useMedia.js';
 import { api, getSeat, saveSeat, forgetSeat } from '../lib/api.js';
 import { fmtBucks } from '../lib/format.js';
-import { LIVE_RESETS } from '../lib/sports.js';
+import { LIVE_RESETS, LIVE_SPORTS } from '../lib/sports.js';
 import { onSlate } from '../lib/day.js';
 import { PROP_MARKETS } from '../lib/props.js';
 import { CHARACTERS } from '../lib/characters.js';
@@ -33,7 +33,8 @@ import Recap from '../components/Recap.jsx';
 import { useAuth } from '../lib/account.jsx';
 import AccountButton from '../components/AccountSheet.jsx';
 
-const TD_MARKETS = new Set(['player_td', 'player_first_td']);
+// Bets the play-by-play can settle before the final (see netlify/lib/livesettle.mjs).
+const LIVE_SETTLE_MARKETS = new Set(['player_td', 'player_first_td', 'player_pass_tds', 'totals']);
 
 function JoinRoom({ room, players, onJoined }) {
   const toast = useToast();
@@ -323,7 +324,11 @@ export default function Room() {
   // Player props that just hit: the bots get a quick round of trash talk. A short wait
   // batches a burst of grades (end of game) into one round.
   const freshHits = Object.values(r.legs)
-    .filter((l) => l.status === 'won' && PROP_MARKETS.has(l.market) && !l.hype_at && l.graded_at && Date.now() - new Date(l.graded_at).getTime() < 30 * 60_000)
+    .filter(
+      (l) =>
+        (l.status === 'won' && PROP_MARKETS.has(l.market) || (l.status === 'lost' && l.market === 'player_first_td' && l.ai_suggestion?.source === 'espn_live')) &&
+        !l.hype_at && l.graded_at && Date.now() - new Date(l.graded_at).getTime() < 30 * 60_000,
+    )
     .map((l) => l.id)
     .sort()
     .join(',');
@@ -332,22 +337,22 @@ export default function Room() {
     const t = setTimeout(() => api.botsTurn(seat, 'prop').catch(() => {}), 5000);
     return () => clearTimeout(t);
   }, [freshHits, isHost, hasBots, roomOpen, seat]);
-  // Touchdown watch: while Anytime / First TD picks ride on a game in progress, ask every
-  // 30 seconds whether one of those players just scored, so the bots can react live.
-  const tdWatch = Object.values(r.legs).some((l) => {
+  // Live settlement: while TD props, passing-TD lines or totals ride on a football game in
+  // progress, ask every 30 seconds for anything the play-by-play has already decided.
+  const settleLive = Object.values(r.legs).some((l) => {
     const g = games[l.game_id];
-    return l.status === 'pending' && TD_MARKETS.has(l.market) && !l.hype_at && g && !g.completed && new Date(g.commence_time).getTime() < Date.now();
+    return l.status === 'pending' && LIVE_SETTLE_MARKETS.has(l.market) && g && LIVE_SPORTS.has(g.sport_key) && !g.completed && new Date(g.commence_time).getTime() < Date.now();
   });
   useEffect(() => {
-    if (!isHost || !hasBots || !roomOpen || !tdWatch || !seat) return undefined;
-    const ping = () => api.botsTurn(seat, 'td').catch(() => {});
+    if (!isHost || !roomOpen || !settleLive || !seat) return undefined;
+    const ping = () => api.liveSettle(seat).catch(() => {});
     const first = setTimeout(ping, 4000);
     const t = setInterval(ping, 30_000);
     return () => {
       clearTimeout(first);
       clearInterval(t);
     };
-  }, [tdWatch, isHost, hasBots, roomOpen, seat]);
+  }, [settleLive, isHost, roomOpen, seat]);
   const newestWindow = Object.values(r.windows)
     .filter((w) => w.status === 'open' && new Date(w.closes_at).getTime() > Date.now() + 30_000)
     .sort((a, b) => new Date(b.closes_at) - new Date(a.closes_at))[0]?.id;

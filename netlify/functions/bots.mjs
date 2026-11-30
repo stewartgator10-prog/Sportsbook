@@ -2,9 +2,6 @@
 // Throttled per room (about once a minute; a few seconds when a Quick Call just opened).
 import { adminClient, json, publicClient } from '../lib/server.mjs';
 import { anthropicKey } from '../lib/env.mjs';
-import { TD_MARKETS, matchTdLegs, quarter, tdScores } from '../lib/tdwatch.mjs';
-import { ensureEspnId, readLive } from '../lib/calls.mjs';
-import { fetchSummaryJson } from '../lib/espn.mjs';
 import { PROP_MARKETS, buildMenu, decideActions, fallbackActions, fallbackTrash, trashTalk } from '../lib/bots.mjs';
 
 const REACTIONS = ['🔥', '😂', '🧊', '💀', '🙏', '🐐'];
@@ -80,16 +77,26 @@ async function loadState(sb, room) {
 // them (hype_at) first means two phones or a retry never trigger the same chatter twice.
 async function claimHits(sb, room, players) {
   const since = new Date(Date.now() - 30 * 60_000).toISOString();
-  const { data: won } = await sb
-    .from('bbc_bet_legs')
-    .update({ hype_at: new Date().toISOString() })
-    .eq('room_id', room.id)
-    .eq('status', 'won')
-    .in('market', PROP_MARKETS)
-    .is('hype_at', null)
-    .gt('graded_at', since)
-    .select('id, bet_id, game_id, market, selection, label, ai_suggestion');
-  return buildHits(sb, room, players, won || []);
+  const claim = (q) =>
+    q.eq('room_id', room.id).is('hype_at', null).gt('graded_at', since).select('id, bet_id, game_id, market, selection, label, ai_suggestion, bbc_bets!inner(player_id)');
+  const now = new Date().toISOString();
+  const [{ data: won }, { data: dead }] = await Promise.all([
+    claim(sb.from('bbc_bet_legs').update({ hype_at: now }).eq('status', 'won').in('market', PROP_MARKETS)),
+    claim(sb.from('bbc_bet_legs').update({ hype_at: now }).eq('status', 'lost').eq('market', 'player_first_td').eq('ai_suggestion->>source', 'espn_live')),
+  ]);
+  const byId = Object.fromEntries(players.map((p) => [p.id, p]));
+  // A First TD pick that died the moment someone else scored first.
+  const busts = (dead || [])
+    .map((l) => {
+      const p = byId[l.bbc_bets.player_id];
+      const scorer = String(l.ai_suggestion?.reason || '').match(/^First TD: (.+?) \d+ y(?:ar)?d/i)?.[1] || 'someone else';
+      return p ? { nickname: p.nickname, is_bot: p.is_bot, label: l.label, scorer } : null;
+    })
+    .filter(Boolean)
+    .slice(0, 4);
+  const live = Object.fromEntries((won || []).filter((l) => l.ai_suggestion?.source === 'espn_live').map((l) => [l.id, { when: l.ai_suggestion.reason }]));
+  const hits = (await buildHits(sb, room, players, won || [], live)).map((h) => (h.live ? { ...h, reason: null } : h));
+  return { hits, busts };
 }
 
 // Winning legs → hit descriptions for the prompt. live: { [legId]: { when } } for mid-game TDs.
@@ -166,7 +173,7 @@ async function talk(sb, room, players, bots, hits, busts = []) {
     const msg = String(l.message || '').replace(/\s+/g, ' ').trim().slice(0, 110);
     if (!bot || !msg || spoke.has(bot.id)) continue;
     spoke.add(bot.id);
-    await sb.from('bbc_events').insert({ room_id: room.id, kind: 'bot_chat', player_id: bot.id, message: msg, payload: { about: hits.some((h) => h.live) || busts.length ? 'live_td' : 'prop_hit' } });
+    await sb.from('bbc_events').insert({ room_id: room.id, kind: 'bot_chat', player_id: bot.id, message: msg, payload: { about: hits.some((h) => h.live) || busts.length ? 'live_hit' : 'prop_hit' } });
     done.push(`${bot.nickname}: ${msg}`);
   }
   return { source, done };
@@ -175,81 +182,8 @@ async function talk(sb, room, players, bots, hits, busts = []) {
 async function propTalk(sb, room) {
   const { players, bots } = await roomCast(sb, room);
   if (!bots.length) return { ok: true, skipped: 'no bots' };
-  const hits = await claimHits(sb, room, players);
-  if (!hits.length) return { ok: true, skipped: 'no new hits' };
-  return { ok: true, hits: hits.map((h) => h.label), ...(await talk(sb, room, players, bots, hits)) };
-}
-
-// Mid-game: a player with an open Anytime / First TD pick in this room just scored.
-async function tdTalk(sb, room) {
-  const { players, bots } = await roomCast(sb, room);
-  if (!bots.length) return { ok: true, skipped: 'no bots' };
-  // ESPN is free, but one check per room every 20 seconds is plenty.
-  const { data: claimed } = await sb
-    .from('bbc_rooms')
-    .update({ td_watch_at: new Date().toISOString() })
-    .eq('id', room.id)
-    .or(`td_watch_at.is.null,td_watch_at.lt.${new Date(Date.now() - 20_000).toISOString()}`)
-    .select('id');
-  if (!claimed?.length) return { ok: true, skipped: 'throttled' };
-
-  const { data: legs } = await sb
-    .from('bbc_bet_legs')
-    .select('id, bet_id, game_id, market, selection, label, ai_suggestion, bbc_bets!inner(created_at)')
-    .eq('room_id', room.id)
-    .eq('status', 'pending')
-    .in('market', TD_MARKETS)
-    .is('hype_at', null);
-  if (!legs?.length) return { ok: true, skipped: 'no open TD picks' };
-  const { data: games } = await sb
-    .from('bbc_games')
-    .select('*')
-    .in('id', [...new Set(legs.map((l) => l.game_id))])
-    .eq('completed', false)
-    .lte('commence_time', new Date().toISOString());
-  if (!games?.length) return { ok: true, skipped: 'no games in progress' };
-
-  const hitLegs = [];
-  const bustLegs = [];
-  for (const g of games) {
-    try {
-      const id = await ensureEspnId(sb, g);
-      if (!id) continue;
-      const L = readLive(await fetchSummaryJson(g.sport_key, id));
-      const mine = legs.filter((l) => l.game_id === g.id).map((l) => ({ ...l, betAt: l.bbc_bets.created_at }));
-      const m = matchTdLegs(mine, tdScores(L));
-      hitLegs.push(...m.hits);
-      bustLegs.push(...m.busted);
-    } catch (e) {
-      console.error('td watch', g.id, e.message);
-    }
-  }
-  const all = [...hitLegs, ...bustLegs];
-  if (!all.length) return { ok: true, skipped: 'no new touchdowns' };
-  // Claim before talking, so a TD is only ever talked about once (and not again when it grades).
-  const { data: mark } = await sb
-    .from('bbc_bet_legs')
-    .update({ hype_at: new Date().toISOString() })
-    .in('id', all.map((x) => x.leg.id))
-    .is('hype_at', null)
-    .select('id');
-  const ok = new Set((mark || []).map((x) => x.id));
-  const liveHits = hitLegs.filter((x) => ok.has(x.leg.id));
-  const byId = Object.fromEntries(players.map((p) => [p.id, p]));
-  const { data: bustBets } = bustLegs.length
-    ? await sb.from('bbc_bets').select('id, player_id').in('id', bustLegs.map((x) => x.leg.bet_id))
-    : { data: [] };
-  const busts = bustLegs
-    .filter((x) => ok.has(x.leg.id))
-    .map((x) => {
-      const p = byId[(bustBets || []).find((b) => b.id === x.leg.bet_id)?.player_id];
-      return p ? { nickname: p.nickname, is_bot: p.is_bot, label: x.leg.label, scorer: x.score.name } : null;
-    })
-    .filter(Boolean)
-    .slice(0, 4);
-  const live = Object.fromEntries(liveHits.map((x) => [x.leg.id, { when: [quarter(x.score), x.score.text].filter(Boolean).join(', ') }]));
-  const hits = (await buildHits(sb, room, players, liveHits.map((x) => x.leg), live)).map((h) => ({ ...h, reason: null }));
-  if (!hits.length && !busts.length) return { ok: true, skipped: 'already talked about' };
+  const { hits, busts } = await claimHits(sb, room, players);
+  if (!hits.length && !busts.length) return { ok: true, skipped: 'no new hits' };
   return { ok: true, hits: hits.map((h) => h.label), busts: busts.map((b) => b.label), ...(await talk(sb, room, players, bots, hits, busts)) };
 }
 
@@ -329,7 +263,6 @@ export default async (req) => {
   if (room.status !== 'open') return json({ ok: true, skipped: 'closed' });
   // A player prop just hit: one round of trash talk (chat only, so it runs after time's up too).
   if (body.reason === 'prop') return json(await propTalk(sb, room));
-  if (body.reason === 'td') return json(await tdTalk(sb, room));
   if (room.ends_at && new Date(room.ends_at).getTime() <= Date.now()) return json({ ok: true, skipped: 'time is up' });
 
   // Full Haiku turns: at most once a minute per room. Quick Call answers skip the throttle
@@ -357,6 +290,25 @@ export default async (req) => {
     return json({ ok: true, source: 'quick', done });
   }
 
+  // Quiet turn: nobody has done anything since the bots' last turn (no human bets, chat,
+  // items or calls; no grades, live windows or results). Bots keep their mouths shut then.
+  if (body.reason !== 'live' && room.bots_ticked_at) {
+    const botIds = state.bots.map((b) => b.id);
+    const { data: since } = await sb
+      .from('bbc_events')
+      .select('kind, player_id')
+      .eq('room_id', room.id)
+      .gt('created_at', room.bots_ticked_at)
+      .neq('kind', 'bot_chat')
+      .limit(50);
+    // The bots' own bets and items don't count as news; results do, even on a bot's ticket.
+    const news = (since || []).some((e) => !e.player_id || !botIds.includes(e.player_id) || !['bet_placed', 'item_used', 'joined'].includes(e.kind));
+    state.quiet = !news && !state.calls.length && !state.games.some((g) => g.live);
+  }
+  if (state.quiet && state.bots.every((b) => (state.ownTickets[b.id] || []).length && !b.items.length)) {
+    return json({ ok: true, skipped: 'quiet' });
+  }
+
   let actions = [];
   let source = 'haiku';
   if (anthropicKey()) {
@@ -374,8 +326,9 @@ export default async (req) => {
     for (const a of fallbackActions(state)) if (!answered.has(a.bot.toLowerCase())) actions.push(a);
   }
 
+  if (state.quiet) actions = actions.filter((a) => a.type !== 'chat');
   const done = await execute(sb, pub, state, menu, actions, secrets);
-  return json({ ok: true, source, done });
+  return json({ ok: true, source, quiet: !!state.quiet, done });
 };
 
 export const config = { path: '/api/bots' };

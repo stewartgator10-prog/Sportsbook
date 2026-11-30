@@ -5,7 +5,6 @@ import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { anthropicKey } from './env.mjs';
-import { tdName } from './tdwatch.mjs';
 import { PROP_MARKETS as PROP_MARKET_SET, enabledProps } from '../../src/lib/props.js';
 
 export const PERSONAS = {
@@ -142,6 +141,7 @@ export async function decideActions(state, menu) {
     `Board:\n${menu.lines.join('\n') || '(nothing open)'}`,
     tickets && `Other players' open tickets:\n${tickets}`,
     state.recent.length && `Recent feed (newest first):\n${state.recent.map((e) => `- ${e}`).join('\n')}`,
+    state.quiet && 'QUIET TURN: nothing new has happened since the bots last acted. No chat at all. A bot only bets if it has no open tickets, and only uses an item if there is a clear reason. Doing nothing is fine.',
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -174,23 +174,19 @@ export function fallbackActions(state) {
 export const PROP_MARKETS = [...PROP_MARKET_SET];
 
 // One line per hit for the prompt: whose leg it was, what happened to the ticket, who faded it.
-// Live hits (a touchdown just scored mid-game) haven't settled yet: the leg is in, the ticket rides.
+// Live hits were settled mid-game from the play-by-play, while everyone is still watching.
 export function describeHit(h) {
   const who = `${h.owner}${h.ownerIsBot ? ' (bot)' : ''}`;
-  const left = h.live ? Math.max(0, h.pendingLegs - 1) : h.pendingLegs;
-  const ticket = h.live
-    ? h.legs <= 1
-      ? `single for ${h.stake}, as good as cashed (pays after the final)`
-      : h.ticketStatus === 'lost' ? `${h.legs}-leg parlay that already died on another leg`
-      : left ? `${h.legs}-leg parlay, this leg is in, ${left} more leg${left === 1 ? '' : 's'} to go` : `${h.legs}-leg parlay, every leg is in`
-    : h.legs <= 1
+  const left = h.pendingLegs;
+  const ticket =
+    h.legs <= 1
       ? h.ticketStatus === 'won' ? `single, cashed ${h.payout} Bucks on a ${h.stake} stake` : `single for ${h.stake}`
       : h.ticketStatus === 'won' ? `${h.legs}-leg parlay that CASHED ${h.payout} Bucks on a ${h.stake} stake`
       : h.ticketStatus === 'lost' ? `${h.legs}-leg parlay that already died on another leg`
       : `${h.legs}-leg parlay, still alive with ${left} leg${left === 1 ? '' : 's'} to go`;
   const faded = h.faders.length ? `; faded by ${h.faders.map((f) => `${f.nickname}${f.is_bot ? ' (bot)' : ''} (${f.label})`).join(', ')}` : '';
   const why = h.reason ? ` [${String(h.reason).replace(/\s+/g, ' ').slice(0, 120)}]` : '';
-  const tag = h.live ? `TOUCHDOWN, LIVE${h.live.when ? ` (${h.live.when})` : ''}` : 'HIT';
+  const tag = h.live ? `LIVE HIT${h.live.when ? ` (${String(h.live.when).slice(0, 120)})` : ''}` : 'HIT';
   return `- ${tag}: ${h.label}${why}. Held by ${who}: ${ticket}${faded || '; nobody faded it'}`;
 }
 
@@ -201,13 +197,13 @@ const TrashSchema = z.object({
   lines: z.array(z.object({ bot: z.string().describe('The bot nickname'), message: z.string().describe('One short chat line') })),
 });
 
-const TRASH_SYSTEM = `You write the chat for the computer players in Bad Beat Club, a play-money sportsbook party game with friends. Player props just hit, or a touchdown was just scored live during the game. Write short trash-talk lines from the bots, each in that bot's voice.
+const TRASH_SYSTEM = `You write the chat for the computer players in Bad Beat Club, a play-money sportsbook party game with friends. Player props just hit, often live in the middle of the game. Write short trash-talk lines from the bots, each in that bot's voice.
 
 - Each line is under 90 characters, PG and playful, and names the player or the number that hit. Different bots speak; one line per bot.
 - A bot whose own prop hit gloats. If the ticket cashed, brag about the Bucks. If the parlay is still alive, sweat the legs left. If the parlay already died elsewhere, lament it.
 - A person's prop hit: a bot calls it luck, gives grudging respect, or reminds them the parlay still needs more. Use their name.
 - Someone faded it (took the other side): rib them by name. That's the best line.
-- TOUCHDOWN, LIVE: it just happened while everyone is watching. React in the moment: celebrate the score, count chickens, or remind them it only pays after the final.
+- LIVE HIT: it just happened mid-game while everyone is watching, and it's already settled. React in the moment.
 - BUSTED: someone's First TD pick just died. Rib them by name.
 - Stick to the facts in the HIT lines: who held which side, what the ticket did, who faded it. Never invent a bet, a side or a fade. If a hit lists no faders, nobody faded it.
 - A bot only talks about its own bets when they appear in the HIT lines; otherwise it reacts to the other players' tickets.
@@ -248,7 +244,7 @@ export function fallbackTrash({ bots, hits, busts = [] }, rand = Math.random) {
   const bot = own || bots[Math.floor(rand() * bots.length)];
   const fader = h.faders.find((f) => f.nickname !== bot.nickname);
   const message = h.live
-    ? own ? `${tdName(h.label)} SCORES! Told you. Get that ticket ready.` : `${tdName(h.label)} scores. ${h.owner}, don't spend it yet.`
+    ? own ? `${h.label}, cashed live. Told you.` : `${h.label} just hit. Enjoy it while it lasts, ${h.owner}.`
     : own
     ? `${h.label}. Called it. Pay the man.`
     : fader

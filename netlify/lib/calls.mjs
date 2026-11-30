@@ -70,7 +70,7 @@ export function readLive(json) {
     currentDrive: openId ? cur : null,
     drives: (drives.previous || []).filter((d) => String(d.id) !== openId),
     plays,
-    scoring: (json?.scoringPlays || []).map((p) => ({ id: p.id ? String(p.id) : null, type: p.scoringType?.name || '', text: p.text, team: p.team?.displayName, period: p.period?.number ?? null, clock: p.clock?.displayValue ?? null })),
+    scoring: (json?.scoringPlays || []).map((p) => ({ id: p.id ? String(p.id) : null, type: p.scoringType?.name || '', text: p.text, team: p.team?.displayName, period: p.period?.number ?? null, clock: p.clock?.displayValue ?? null, away: p.awayScore ?? null, home: p.homeScore ?? null })),
     teamStats,
     players,
     injuries: injuryReport(json),
