@@ -9,6 +9,7 @@ export const PROP_TYPES = [
 ];
 export const ALL_PROP_KEYS = PROP_TYPES.map((p) => p.key);
 export const propByKey = Object.fromEntries(PROP_TYPES.map((p) => [p.key, p]));
+export const PROP_MARKETS = new Set(PROP_TYPES.map((p) => p.market));
 
 // Which prop types this room offers on a game (a per-game choice beats the room default).
 export function enabledProps(room, gameId) {

@@ -5,7 +5,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { anthropicKey } from './env.mjs';
-import { enabledProps } from '../../src/lib/props.js';
+import { PROP_MARKETS as PROP_MARKET_SET, enabledProps } from '../../src/lib/props.js';
 
 export const PERSONAS = {
   lock: 'Lock Larry: steady and smug. Bets favorites (negative moneylines, chalk spreads) and the safe side of player yardage lines (usually unders), mostly singles, 50 to 150 Bucks. Loves a Shield.',
@@ -167,4 +167,69 @@ export function fallbackActions(state) {
     }
   }
   return out;
+}
+
+// ── Trash talk when player props hit ──
+export const PROP_MARKETS = [...PROP_MARKET_SET];
+
+// One line per hit for the prompt: whose leg it was, what happened to the ticket, who faded it.
+export function describeHit(h) {
+  const who = `${h.owner}${h.ownerIsBot ? ' (bot)' : ''}`;
+  const ticket =
+    h.legs <= 1
+      ? h.ticketStatus === 'won' ? `single, cashed ${h.payout} Bucks on a ${h.stake} stake` : `single for ${h.stake}`
+      : h.ticketStatus === 'won' ? `${h.legs}-leg parlay that CASHED ${h.payout} Bucks on a ${h.stake} stake`
+      : h.ticketStatus === 'lost' ? `${h.legs}-leg parlay that already died on another leg`
+      : `${h.legs}-leg parlay, still alive with ${h.pendingLegs} leg${h.pendingLegs === 1 ? '' : 's'} to go`;
+  const faded = h.faders.length ? `; faded by ${h.faders.map((f) => `${f.nickname}${f.is_bot ? ' (bot)' : ''} (${f.label})`).join(', ')}` : '';
+  const why = h.reason ? ` [${String(h.reason).replace(/\s+/g, ' ').slice(0, 120)}]` : '';
+  return `- HIT: ${h.label}${why}. ${who}'s ${ticket}${faded}`;
+}
+
+const TrashSchema = z.object({
+  lines: z.array(z.object({ bot: z.string().describe('The bot nickname'), message: z.string().describe('One short chat line') })),
+});
+
+const TRASH_SYSTEM = `You write the chat for the computer players in Bad Beat Club, a play-money sportsbook party game with friends. Player props just hit. Write short trash-talk lines from the bots, each in that bot's voice.
+
+- Each line is under 90 characters, PG and playful, and names the player or the number that hit. Different bots speak; one line per bot.
+- A bot whose own prop hit gloats. If the ticket cashed, brag about the Bucks. If the parlay is still alive, sweat the legs left. If the parlay already died elsewhere, lament it.
+- A person's prop hit: a bot calls it luck, gives grudging respect, or reminds them the parlay still needs more. Use their name.
+- Someone faded it (took the other side): rib them by name. That's the best line.
+- Don't repeat anything from the recent chat. Only use the bots listed.`;
+
+export async function trashTalk({ bots, hits, recent = [], maxLines = 2 }) {
+  const prompt = [
+    `Bots:\n${bots.map((b) => `- ${b.nickname} (${PERSONAS[b.bot_persona] || 'plays for fun'})`).join('\n')}`,
+    `Just hit:\n${hits.map(describeHit).join('\n')}`,
+    recent.length && `Recent chat (newest first):\n${recent.map((e) => `- ${e}`).join('\n')}`,
+    `Write ${maxLines === 1 ? '1 line' : `1 to ${maxLines} lines`}.`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  const client = new Anthropic({ apiKey: anthropicKey() });
+  const res = await client.beta.messages.parse({
+    model: 'claude-haiku-5-5',
+    max_tokens: 800,
+    system: TRASH_SYSTEM,
+    messages: [{ role: 'user', content: prompt }],
+    output_config: { effort: 'low', format: betaZodOutputFormat(TrashSchema) },
+  });
+  if (res.stop_reason === 'refusal') return [];
+  return (res.parsed_output?.lines || []).slice(0, maxLines);
+}
+
+// No Claude key: one canned line so a hit never goes unremarked.
+export function fallbackTrash({ bots, hits }, rand = Math.random) {
+  const h = hits[0];
+  if (!h || !bots.length) return [];
+  const own = h.ownerIsBot && bots.find((b) => b.nickname === h.owner);
+  const bot = own || bots[Math.floor(rand() * bots.length)];
+  const fader = h.faders.find((f) => f.nickname !== bot.nickname);
+  const message = own
+    ? `${h.label}. Called it. Pay the man.`
+    : fader
+      ? `${h.label}. ${fader.nickname}, how's that fade feeling?`
+      : `${h.label}? Enjoy it, ${h.owner}. Luck runs out.`;
+  return [{ bot: bot.nickname, message }];
 }

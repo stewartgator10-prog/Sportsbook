@@ -2,7 +2,7 @@
 // Throttled per room (about once a minute; a few seconds when a Quick Call just opened).
 import { adminClient, json, publicClient } from '../lib/server.mjs';
 import { anthropicKey } from '../lib/env.mjs';
-import { buildMenu, decideActions, fallbackActions } from '../lib/bots.mjs';
+import { PROP_MARKETS, buildMenu, decideActions, fallbackActions, fallbackTrash, trashTalk } from '../lib/bots.mjs';
 
 const REACTIONS = ['🔥', '😂', '🧊', '💀', '🙏', '🐐'];
 const ownRefs = (bets, legs) =>
@@ -71,6 +71,94 @@ async function loadState(sb, room) {
       e.kind === 'chat' || e.kind === 'bot_chat' ? `${byId[e.player_id]?.nickname || 'Someone'} said: "${e.message}"` : e.message,
     ),
   };
+}
+
+// Player prop legs in this room that just won and haven't been talked about yet. Claiming
+// them (hype_at) first means two phones or a retry never trigger the same chatter twice.
+async function claimHits(sb, room, players) {
+  const since = new Date(Date.now() - 30 * 60_000).toISOString();
+  const { data: won } = await sb
+    .from('bbc_bet_legs')
+    .update({ hype_at: new Date().toISOString() })
+    .eq('room_id', room.id)
+    .eq('status', 'won')
+    .in('market', PROP_MARKETS)
+    .is('hype_at', null)
+    .gt('graded_at', since)
+    .select('id, bet_id, game_id, market, selection, label, ai_suggestion');
+  if (!won?.length) return [];
+  const betIds = [...new Set(won.map((l) => l.bet_id))];
+  const [{ data: bets }, { data: legs }, { data: others }] = await Promise.all([
+    sb.from('bbc_bets').select('id, player_id, stake, payout, status').in('id', betIds),
+    sb.from('bbc_bet_legs').select('bet_id, status').in('bet_id', betIds),
+    sb.from('bbc_bet_legs').select('bet_id, game_id, market, selection, label, bbc_bets!inner(player_id)').eq('room_id', room.id)
+      .in('game_id', [...new Set(won.map((l) => l.game_id))]).in('market', won.map((l) => l.market)),
+  ]);
+  const byId = Object.fromEntries(players.map((p) => [p.id, p]));
+  const betById = Object.fromEntries((bets || []).map((b) => [b.id, b]));
+  return won
+    .map((l) => {
+      const b = betById[l.bet_id];
+      const owner = byId[b?.player_id];
+      if (!owner) return null;
+      const mine = (legs || []).filter((x) => x.bet_id === l.bet_id);
+      const [pid, side] = l.selection.split('|');
+      const faders = side
+        ? (others || [])
+            .filter((o) => o.game_id === l.game_id && o.market === l.market && o.selection === `${pid}|${side === 'over' ? 'under' : 'over'}`)
+            .map((o) => ({ p: byId[o.bbc_bets.player_id], label: o.label }))
+            .filter((x) => x.p && x.p.id !== owner.id)
+            .map((x) => ({ nickname: x.p.nickname, is_bot: x.p.is_bot, label: x.label }))
+        : [];
+      return {
+        label: l.label,
+        reason: l.ai_suggestion?.reason || null,
+        owner: owner.nickname,
+        ownerIsBot: owner.is_bot,
+        stake: Number(b.stake),
+        payout: Number(b.payout || 0),
+        ticketStatus: b.status,
+        legs: mine.length,
+        pendingLegs: mine.filter((x) => x.status === 'pending').length,
+        faders: [...new Map(faders.map((f) => [f.nickname, f])).values()],
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => Number(b.ticketStatus === 'won') - Number(a.ticketStatus === 'won') || Number(a.ownerIsBot) - Number(b.ownerIsBot) || b.stake - a.stake)
+    .slice(0, 4);
+}
+
+async function propTalk(sb, room) {
+  const { data: players } = await sb.from('bbc_players').select('id, nickname, is_bot, bot_persona').eq('room_id', room.id);
+  const bots = (players || []).filter((p) => p.is_bot);
+  if (!bots.length) return { ok: true, skipped: 'no bots' };
+  const hits = await claimHits(sb, room, players);
+  if (!hits.length) return { ok: true, skipped: 'no new hits' };
+  const { data: chat } = await sb.from('bbc_events').select('player_id, message').eq('room_id', room.id).in('kind', ['chat', 'bot_chat']).order('id', { ascending: false }).limit(6);
+  const nick = Object.fromEntries(players.map((p) => [p.id, p.nickname]));
+  const ctx = { bots, hits, recent: (chat || []).map((e) => `${nick[e.player_id] || 'Someone'}: "${e.message}"`), maxLines: Math.min(bots.length, hits.length >= 3 ? 3 : 2) };
+  let lines = [];
+  let source = 'haiku';
+  try {
+    lines = anthropicKey() ? await trashTalk(ctx) : [];
+  } catch (e) {
+    console.error('bots: prop talk failed', e);
+  }
+  if (!lines.length) {
+    source = 'fallback';
+    lines = fallbackTrash(ctx);
+  }
+  const done = [];
+  const spoke = new Set();
+  for (const l of lines) {
+    const bot = bots.find((b) => b.nickname.toLowerCase() === String(l.bot).toLowerCase());
+    const msg = String(l.message || '').replace(/\s+/g, ' ').trim().slice(0, 110);
+    if (!bot || !msg || spoke.has(bot.id)) continue;
+    spoke.add(bot.id);
+    await sb.from('bbc_events').insert({ room_id: room.id, kind: 'bot_chat', player_id: bot.id, message: msg, payload: { about: 'prop_hit' } });
+    done.push(`${bot.nickname}: ${msg}`);
+  }
+  return { ok: true, source, hits: hits.map((h) => h.label), done };
 }
 
 async function execute(sb, pub, state, menu, actions, secrets) {
@@ -147,6 +235,8 @@ export default async (req) => {
   const { data: me } = await sb.from('bbc_players').select('room_id').eq('id', body.playerId).single();
   const { data: room } = await sb.from('bbc_rooms').select('*').eq('id', me.room_id).single();
   if (room.status !== 'open') return json({ ok: true, skipped: 'closed' });
+  // A player prop just hit: one round of trash talk (chat only, so it runs after time's up too).
+  if (body.reason === 'prop') return json(await propTalk(sb, room));
   if (room.ends_at && new Date(room.ends_at).getTime() <= Date.now()) return json({ ok: true, skipped: 'time is up' });
 
   // Full Haiku turns: at most once a minute per room. Quick Call answers skip the throttle

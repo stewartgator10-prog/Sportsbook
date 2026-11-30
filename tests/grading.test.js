@@ -103,3 +103,27 @@ test('bot menu: every ref maps to the exact bet it names', async () => {
   assert.equal(fb.length, 1);
   assert.equal(fb[0].type, 'answer_call');
 });
+
+test('bot trash talk: hit descriptions and the no-Claude fallback', async () => {
+  const { describeHit, fallbackTrash, PROP_MARKETS } = await import('../netlify/lib/bots.mjs');
+  assert.ok(PROP_MARKETS.includes('player_rec_yds') && PROP_MARKETS.includes('player_td'));
+  const hit = {
+    label: 'Bryce Young Over 235.5 passing yds', reason: 'ESPN box score: Bryce Young finished with 261 passing yards',
+    owner: 'Parlay Pete', ownerIsBot: true, stake: 25, payout: 0, ticketStatus: 'pending', legs: 4, pendingLegs: 2,
+    faders: [{ nickname: 'Dana', is_bot: false, label: 'Bryce Young Under 235.5 passing yds' }],
+  };
+  const line = describeHit(hit);
+  assert.match(line, /HIT: Bryce Young Over 235\.5/);
+  assert.match(line, /261 passing yards/);
+  assert.match(line, /Parlay Pete \(bot\)'s 4-leg parlay, still alive with 2 legs to go/);
+  assert.match(line, /faded by Dana \(Bryce Young Under/);
+  assert.match(describeHit({ ...hit, legs: 1, ticketStatus: 'won', payout: 48 }), /single, cashed 48 Bucks on a 25 stake/);
+  assert.match(describeHit({ ...hit, ticketStatus: 'lost' }), /already died/);
+
+  const bots = [{ nickname: 'Parlay Pete' }, { nickname: 'Sharp Sam' }];
+  assert.deepEqual(fallbackTrash({ bots, hits: [hit] }), [{ bot: 'Parlay Pete', message: 'Bryce Young Over 235.5 passing yds. Called it. Pay the man.' }]);
+  const human = { ...hit, owner: 'Dana', ownerIsBot: false, faders: [{ nickname: 'Sharp Sam', is_bot: true }] };
+  assert.match(fallbackTrash({ bots, hits: [human] }, () => 0)[0].message, /Sharp Sam, how's that fade/);
+  assert.match(fallbackTrash({ bots, hits: [human] }, () => 0.9)[0].message, /Enjoy it, Dana/);
+  assert.deepEqual(fallbackTrash({ bots: [], hits: [hit] }), []);
+});

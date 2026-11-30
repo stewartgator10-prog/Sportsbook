@@ -10,6 +10,7 @@ import { api, getSeat, saveSeat, forgetSeat } from '../lib/api.js';
 import { fmtBucks } from '../lib/format.js';
 import { LIVE_RESETS } from '../lib/sports.js';
 import { onSlate } from '../lib/day.js';
+import { PROP_MARKETS } from '../lib/props.js';
 import { CHARACTERS } from '../lib/characters.js';
 import Track from '../components/Track.jsx';
 import Board, { PropCard } from '../components/Board.jsx';
@@ -317,6 +318,18 @@ export default function Room() {
     const t = setTimeout(() => api.botsTurn(seat).catch(() => {}), 2500);
     return () => clearTimeout(t);
   }, [newestHumanChat, isHost, hasBots, seat]);
+  // Player props that just hit: the bots get a quick round of trash talk. A short wait
+  // batches a burst of grades (end of game) into one round.
+  const freshHits = Object.values(r.legs)
+    .filter((l) => l.status === 'won' && PROP_MARKETS.has(l.market) && !l.hype_at && l.graded_at && Date.now() - new Date(l.graded_at).getTime() < 30 * 60_000)
+    .map((l) => l.id)
+    .sort()
+    .join(',');
+  useEffect(() => {
+    if (!isHost || !hasBots || !roomOpen || !freshHits || !seat) return undefined;
+    const t = setTimeout(() => api.botsTurn(seat, 'prop').catch(() => {}), 5000);
+    return () => clearTimeout(t);
+  }, [freshHits, isHost, hasBots, roomOpen, seat]);
   const newestWindow = Object.values(r.windows)
     .filter((w) => w.status === 'open' && new Date(w.closes_at).getTime() > Date.now() + 30_000)
     .sort((a, b) => new Date(b.closes_at) - new Date(a.closes_at))[0]?.id;
