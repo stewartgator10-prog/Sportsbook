@@ -214,6 +214,25 @@ export default function Room() {
     if (e.player_id !== me?.id) toast(e.message, 'good');
   }, [r.events, me?.id, toast]);
 
+  // Your own pick settled mid-game: a toast, wherever you are in the app.
+  const lastLiveSettle = useRef(null);
+  useEffect(() => {
+    const e = r.events.find((x) => x.kind === 'ai_graded' && x.payload?.live);
+    if (!e) return;
+    if (lastLiveSettle.current === null) {
+      lastLiveSettle.current = e.id; // don't replay history
+      return;
+    }
+    if (e.id <= lastLiveSettle.current) return;
+    const fresh = r.events.filter((x) => x.kind === 'ai_graded' && x.payload?.live && x.id > lastLiveSettle.current);
+    lastLiveSettle.current = e.id;
+    for (const x of fresh.reverse()) {
+      if (!me || !(x.payload.holder_ids || []).includes(me.id)) continue;
+      const won = x.payload.status === 'won';
+      toast(`${won ? '🎯 LIVE HIT' : '💥 LIVE MISS'}: your ${x.payload.label || 'pick'}${won ? ' just came in!' : ' is dead.'}`, won ? 'good' : 'error');
+    }
+  }, [r.events, me, toast]);
+
   const place = async ({ mode, stake }) => {
     setPlacing(true);
     setSlipError(null);

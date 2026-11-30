@@ -750,6 +750,7 @@ body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--gr
 .ov-block { --accent: var(--shield); color: var(--ink); }
 .ov-badbeat { --accent: var(--badbeat); color: #fff; }
 .ov-cash { --accent: var(--go); }
+.ov-livehit { --accent: var(--win); }
 .ov-winner { --accent: var(--gold); }
 .ov-actors { display: flex; align-items: center; gap: 4px; flex: none; }
 .ov-emoji { font-size: 52px; line-height: 1; filter: drop-shadow(0 4px 0 rgba(14, 7, 32, 0.6)); animation: ov-throw 0.9s cubic-bezier(0.3, 1.5, 0.5, 1); }
@@ -1243,3 +1244,30 @@ body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--gr
 .void-tickets ul li { display: flex; justify-content: space-between; gap: 10px; font-size: 0.9rem; }
 .void-tickets ul li small { color: var(--muted); }
 .link.danger { color: #ff8a75; }
+
+/* ───────── live settles in the feed ───────── */
+.feed-livesettle { --ls: var(--win); border-width: 3px; border-color: var(--ls); background: color-mix(in srgb, var(--ls) 18%, var(--grape-2)); align-items: start; }
+.feed-livesettle.ls-lost { --ls: #e0404c; }
+.feed-livesettle .feed-icon { font-size: 1.7rem; line-height: 1.2; }
+.ls-body { display: grid; gap: 2px; min-width: 0; }
+.ls-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.ls-head .live-tag { margin-right: 0; }
+.ls-head b { font-size: 1rem; }
+.ls-stamp {
+  font-family: var(--display); font-size: 0.78rem; letter-spacing: 0.06em; padding: 1px 7px; border-radius: 6px;
+  background: var(--ls); color: #fff; border: 2px solid var(--ink); rotate: -3deg;
+}
+.ls-why, .ls-who { font-size: 0.8rem; color: var(--muted); overflow-wrap: anywhere; }
+.ls-who { color: inherit; font-weight: 600; }
+.settle-live { border-color: var(--hot); }
+.feed-livesettle.fresh, .settle-live.fresh { animation: ls-flash 1.6s ease-out 2; }
+.feed-livesettle.fresh .ls-stamp { animation: stamp-in 0.5s ease-out both; }
+@keyframes ls-flash {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ls, var(--hot)) 85%, transparent); transform: scale(1); }
+  15% { transform: scale(1.025); }
+  70% { box-shadow: 0 0 0 12px transparent; transform: scale(1); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .feed-livesettle.fresh, .settle-live.fresh, .feed-livesettle.fresh .ls-stamp { animation: none; }
+}

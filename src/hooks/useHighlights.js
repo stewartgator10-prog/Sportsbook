@@ -26,6 +26,11 @@ export function toHighlight(e) {
       return { id: e.id, kind: 'cash', emoji: '💸', from: e.player_id, text: e.message };
     }
   }
+  // A pick that just hit mid-game, straight off the play-by-play.
+  if (e.kind === 'ai_graded' && p.live && p.status === 'won') {
+    const who = (p.holders || []).join(', ');
+    return { id: e.id, kind: 'livehit', emoji: '🎯', from: p.holder_ids?.length === 1 ? p.holder_ids[0] : null, text: `LIVE: ${p.label || 'A pick'} hits${who ? ` for ${who}` : ''}!` };
+  }
   if (e.kind === 'room_closed') return { id: e.id, kind: 'winner', emoji: '🏆', from: e.player_id, text: e.message };
   return null;
 }

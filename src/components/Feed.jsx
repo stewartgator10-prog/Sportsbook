@@ -3,6 +3,9 @@ import { timeAgo } from '../lib/format.js';
 import { ITEMS } from '../lib/items.js';
 import { characterOf } from '../lib/characters.js';
 
+// Just landed: rows this new get a one-time flash.
+const isFresh = (e) => Date.now() - new Date(e.created_at).getTime() < 30_000;
+
 // The live room feed: tickets as they're placed, item hits, Quick Calls, the Bookie.
 export default function Feed({ events, bets, legsByBet, players, reactionsByBet, meId, onReact, games, limit = 60 }) {
   const shown = events.slice(0, limit);
@@ -31,6 +34,31 @@ export default function Feed({ events, bets, legsByBet, players, reactionsByBet,
           );
         }
         const pl = e.payload || {};
+        // Settled mid-game from the play-by-play: its own highlighted row.
+        if (e.kind === 'ai_graded' && pl.live) {
+          const m = String(e.message).match(/^\S+\s(.+?): (?:hit|missed)\. (.*)$/) || [];
+          const label = pl.label || m[1] || e.message;
+          const reason = pl.reason || m[2] || '';
+          const won = pl.status === 'won';
+          const holders = (pl.holders || []).map((n, i) => (pl.holder_ids?.[i] === meId ? 'You' : n));
+          return (
+            <li key={e.id} className={`feed-line feed-livesettle ls-${won ? 'won' : 'lost'}${isFresh(e) ? ' fresh' : ''}`}>
+              <span className="feed-icon" aria-hidden="true">
+                {won ? '🎯' : '💥'}
+              </span>
+              <span className="feed-msg ls-body">
+                <span className="ls-head">
+                  <span className="live-tag">LIVE</span>
+                  <b>{label}</b>
+                  <span className="ls-stamp">{won ? 'HIT' : 'MISSED'}</span>
+                </span>
+                {reason && <small className="ls-why">{reason.replace(/^(Scored|First TD): /, '')}</small>}
+                {holders.length > 0 && <small className="ls-who">{won ? 'Cashing for ' : 'Bad news for '}{holders.join(', ')}</small>}
+              </span>
+              <time className="feed-time">{timeAgo(e.created_at)}</time>
+            </li>
+          );
+        }
         let cls = 'feed-line';
         let icon = null;
         if ((e.kind === 'bot_chat' || e.kind === 'chat') && p) {
@@ -58,7 +86,7 @@ export default function Feed({ events, bets, legsByBet, players, reactionsByBet,
           cls += ' feed-call';
           icon = '⚡';
         } else if (e.kind === 'bet_settled') {
-          cls += ` feed-settle settle-${pl.bad_beat ? 'badbeat' : pl.status}`;
+          cls += ` feed-settle settle-${pl.bad_beat ? 'badbeat' : pl.status}${pl.live ? ` settle-live${isFresh(e) ? ' fresh' : ''}` : ''}`;
         } else if (e.kind === 'props_added' || e.kind === 'bookie_error') {
           cls += ' feed-bookie';
           icon = '🎙️';
@@ -93,7 +121,10 @@ export default function Feed({ events, bets, legsByBet, players, reactionsByBet,
                 {icon || '•'}
               </span>
             )}
-            <span className="feed-msg">{['item_used', 'ai_graded', 'host_final', 'live_open', 'live_void', 'game_length', 'last_call', 'props_config', 'host_void'].includes(e.kind) ? e.message.replace(/^\S+\s/, '') : e.message.replace(/^⚡\s/, '')}</span>
+            <span className="feed-msg">
+              {e.kind === 'bet_settled' && pl.live && <span className="live-tag">LIVE</span>}
+              {['item_used', 'ai_graded', 'host_final', 'live_open', 'live_void', 'game_length', 'last_call', 'props_config', 'host_void'].includes(e.kind) ? e.message.replace(/^\S+\s/, '') : e.message.replace(/^⚡\s/, '')}
+            </span>
             <time className="feed-time">{timeAgo(e.created_at)}</time>
           </li>
         );

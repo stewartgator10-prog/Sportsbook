@@ -69,3 +69,12 @@ test('live settle: live hits and busted First TD picks read right for the bots',
   assert.match(fallbackTrash({ bots: [{ nickname: 'Fade Fiona' }], hits: [h] })[0].message, /Jerry Jeudy anytime TD just hit\. Enjoy it while it lasts, Dana/);
   assert.match(fallbackTrash({ bots: [{ nickname: 'Fade Fiona' }], hits: [], busts: [bust] })[0].message, /Stew, rip that First TD ticket/);
 });
+
+test('live settle: a live hit takes over the TV overlay, a live miss does not', async () => {
+  const { toHighlight } = await import('../src/hooks/useHighlights.js');
+  const hit = { id: 9, kind: 'ai_graded', message: '📡 Chuba Hubbard anytime TD: hit. Scored: …', payload: { live: true, status: 'won', label: 'Chuba Hubbard anytime TD', holders: ['Stew', 'Dana'], holder_ids: ['a', 'b'] } };
+  assert.deepEqual(toHighlight(hit), { id: 9, kind: 'livehit', emoji: '🎯', from: null, text: 'LIVE: Chuba Hubbard anytime TD hits for Stew, Dana!' });
+  assert.equal(toHighlight({ ...hit, payload: { ...hit.payload, holders: ['Dana'], holder_ids: ['b'] } }).from, 'b');
+  assert.equal(toHighlight({ ...hit, payload: { ...hit.payload, status: 'lost' } }), null);
+  assert.equal(toHighlight({ ...hit, payload: { status: 'won' } }), null); // a post-game grade isn't a live moment
+});
