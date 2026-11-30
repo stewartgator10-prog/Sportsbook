@@ -302,7 +302,7 @@ export default async (req) => {
       .neq('kind', 'bot_chat')
       .limit(50);
     // The bots' own bets and items don't count as news; results do, even on a bot's ticket.
-    const news = (since || []).some((e) => !e.player_id || !botIds.includes(e.player_id) || !['bet_placed', 'item_used', 'joined'].includes(e.kind));
+    const news = (since || []).some((e) => !e.player_id || !botIds.includes(e.player_id) || !['bet_placed', 'item_used', 'item_drop', 'joined'].includes(e.kind));
     state.quiet = !news && !state.calls.length && !state.games.some((g) => g.live);
   }
   if (state.quiet && state.bots.every((b) => (state.ownTickets[b.id] || []).length && !b.items.length)) {
