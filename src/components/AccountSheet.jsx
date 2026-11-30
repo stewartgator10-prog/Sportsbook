@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth } from '../lib/account.jsx';
 import { useToast } from './Toasts.jsx';
 
@@ -82,7 +83,9 @@ export function AccountSheet({ open, onClose, startMode = 'login' }) {
 
   const title = { login: 'Log in', signup: 'Create an account', forgot: 'Reset your password', reset: 'Set a new password', confirm: 'Check your email', account: 'Your account' }[mode];
 
-  return (
+  // Rendered at the top of the page so it never ends up inside another form (a form
+  // inside a form makes the browser submit the outer one).
+  return createPortal(
     <div className="tut-backdrop" role="dialog" aria-modal="true" aria-labelledby="acct-title" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="tut-card acct-card">
         <button type="button" className="tut-skip link" onClick={onClose}>
@@ -199,7 +202,8 @@ export function AccountSheet({ open, onClose, startMode = 'login' }) {
           </form>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

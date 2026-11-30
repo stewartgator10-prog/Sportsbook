@@ -32,7 +32,7 @@ function when(g) {
   if (g.ends_at) {
     const left = new Date(g.ends_at).getTime() - Date.now();
     if (left <= 0) return '⏰ Last call';
-    const h = Math.floor(left / 3600_000), m = Math.ceil((left % 3600_000) / 60_000);
+    const mins = Math.ceil(left / 60_000), h = Math.floor(mins / 60), m = mins % 60;
     return `⏱ ${h ? `${h}h ` : ''}${m}m left`;
   }
   return '🟢 Live';
