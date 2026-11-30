@@ -1250,9 +1250,10 @@ body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--gr
 .feed-livesettle.ls-lost { --ls: #e0404c; }
 .feed-livesettle .feed-icon { font-size: 1.7rem; line-height: 1.2; }
 .ls-body { display: grid; gap: 2px; min-width: 0; }
-.ls-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.ls-head { display: flex; align-items: center; gap: 6px; }
 .ls-head .live-tag { margin-right: 0; }
-.ls-head b { font-size: 1rem; }
+.ls-label { font-size: 1rem; line-height: 1.25; }
+.ls-game { font-weight: 500; color: var(--muted); font-size: 0.85rem; }
 .ls-stamp {
   font-family: var(--display); font-size: 0.78rem; letter-spacing: 0.06em; padding: 1px 7px; border-radius: 6px;
   background: var(--ls); color: #fff; border: 2px solid var(--ink); rotate: -3deg;

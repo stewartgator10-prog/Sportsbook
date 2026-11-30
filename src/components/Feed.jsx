@@ -40,7 +40,8 @@ export default function Feed({ events, bets, legsByBet, players, reactionsByBet,
           const label = pl.label || m[1] || e.message;
           const reason = pl.reason || m[2] || '';
           const won = pl.status === 'won';
-          const holders = (pl.holders || []).map((n, i) => (pl.holder_ids?.[i] === meId ? 'You' : n));
+          const holders = (pl.holders || []).map((n, i) => (pl.holder_ids?.[i] === meId ? 'you' : n));
+          const matchup = pl.market === 'totals' && pl.event ? pl.event.split(' @ ').map((t) => t.split(' ').slice(-1)[0]).join(' @ ') : null;
           return (
             <li key={e.id} className={`feed-line feed-livesettle ls-${won ? 'won' : 'lost'}${isFresh(e) ? ' fresh' : ''}`}>
               <span className="feed-icon" aria-hidden="true">
@@ -49,9 +50,12 @@ export default function Feed({ events, bets, legsByBet, players, reactionsByBet,
               <span className="feed-msg ls-body">
                 <span className="ls-head">
                   <span className="live-tag">LIVE</span>
-                  <b>{label}</b>
                   <span className="ls-stamp">{won ? 'HIT' : 'MISSED'}</span>
                 </span>
+                <b className="ls-label">
+                  {label}
+                  {matchup && <span className="ls-game"> · {matchup}</span>}
+                </b>
                 {reason && <small className="ls-why">{reason.replace(/^(Scored|First TD): /, '')}</small>}
                 {holders.length > 0 && <small className="ls-who">{won ? 'Cashing for ' : 'Bad news for '}{holders.join(', ')}</small>}
               </span>
