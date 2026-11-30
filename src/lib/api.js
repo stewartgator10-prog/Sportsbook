@@ -112,6 +112,8 @@ export const api = {
       p_calls: [{ question, options }], p_seconds: seconds, p_draft: false, p_source: 'host', p_game_id: gameId,
     }),
   setAutoCalls: (seat, on) => rpc('bbc_set_auto_calls', { p_player: seat.playerId, p_secret: seat.secret, p_on: on }),
+  setPropMarkets: (seat, gameId, markets) =>
+    rpc('bbc_set_prop_markets', { p_player: seat.playerId, p_secret: seat.secret, p_game: gameId, p_markets: markets }),
   setGameLength: (seat, minutes, endGameId = null) =>
     rpc('bbc_set_game_length', { p_player: seat.playerId, p_secret: seat.secret, p_minutes: minutes, p_end_game: endGameId }),
   checkRoomEnd: (roomId) => rpc('bbc_check_room_end', { p_room: roomId }),

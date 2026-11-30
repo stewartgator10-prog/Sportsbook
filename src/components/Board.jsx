@@ -4,6 +4,7 @@ import { sportByKey, LIVE_SPORTS } from '../lib/sports.js';
 import PlayerProps from './PlayerProps.jsx';
 import { splitTeam } from '../lib/teams.js';
 import { onSlate } from '../lib/day.js';
+import { enabledProps } from '../lib/props.js';
 
 export function gameLeg(game, market, outcome) {
   const label =
@@ -78,7 +79,7 @@ function LiveStrip({ game, live, now, onGoLive, going }) {
   );
 }
 
-function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayers, playersOpen, live, now, onGoLive, going }) {
+function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayers, playersOpen, live, now, onGoLive, going, room }) {
   const started = new Date(game.commence_time).getTime() <= now;
   const liveSport = LIVE_SPORTS.has(game.sport_key) && !game.is_demo;
   const liveOpen = started && !!live?.open;
@@ -106,9 +107,9 @@ function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayer
             {propCount} prop{propCount === 1 ? '' : 's'}
           </button>
         )}
-        {game.sport_key === 'americanfootball_nfl' && !game.is_demo && (!started || (liveOpen && live.open.props_live)) && (
+        {game.sport_key === 'americanfootball_nfl' && !game.is_demo && enabledProps(room, game.id).size > 0 && (!started || (liveOpen && live.open.props_live)) && (
           <button type="button" className={`link td-link ${playersOpen ? 'on' : ''}`} onClick={onShowPlayers} aria-expanded={playersOpen}>
-            🏈 TD scorers
+            🏈 Player props
           </button>
         )}
       </header>
@@ -273,8 +274,9 @@ export default function Board({ sports, games, markets, selected, onPick, demo, 
             now={now}
             onGoLive={onGoLive}
             going={going}
+            room={room}
           />
-          {showPlayers === g.id && <PlayerProps game={g} selected={selected} onPick={onPick} liveOpen={!!live[g.id]?.open?.props_live} />}
+          {showPlayers === g.id && <PlayerProps game={g} room={room} selected={selected} onPick={onPick} liveOpen={!!live[g.id]?.open?.props_live} />}
           {showProps === g.id &&
             (propsByGame[g.id] || []).map((m) => <PropCard key={m.id} market={m} game={g} selected={selected} onPick={onPick} now={now} />)}
         </div>

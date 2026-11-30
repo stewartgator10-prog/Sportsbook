@@ -138,3 +138,41 @@ export async function findSgoEvent(sb, game) {
   }
   return event;
 }
+
+// Player over/under lines the host can offer: SGO stat → our prop key.
+export const OU_STATS = {
+  passing_touchdowns: 'pass_tds',
+  passing_yards: 'pass_yds',
+  rushing_yards: 'rush_yds',
+  receiving_yards: 'rec_yds',
+};
+
+// { pass_tds: [{ id, name, team, line, over, under }], pass_yds: [...], rush_yds: [...], rec_yds: [...] }
+// Only lines where the books offer both sides at the same number.
+export function parseOuProps(event, game) {
+  const players = event.players || {};
+  const sgoHomeID = event.teams?.home?.teamID;
+  const sgoHomeIsOurs = norm(longName(event.teams?.home)) === norm(game.home_team);
+  const odds = event.odds || {};
+  const out = Object.fromEntries(Object.values(OU_STATS).map((k) => [k, []]));
+  for (const o of Object.values(odds)) {
+    const key = OU_STATS[o.statID];
+    if (!key || o.periodID !== 'game' || o.betTypeID !== 'ou' || o.sideID !== 'over' || !o.playerID || !o.bookOddsAvailable) continue;
+    const u = odds[o.opposingOddID];
+    if (!u || !u.bookOddsAvailable || u.bookOverUnder !== o.bookOverUnder) continue;
+    const over = price(o.bookOdds), under = price(u.bookOdds), line = parseFloat(o.bookOverUnder);
+    if (!over || !under || !Number.isFinite(line)) continue;
+    const pl = players[o.playerID] || {};
+    const onSgoHome = pl.teamID && pl.teamID === sgoHomeID;
+    out[key].push({
+      id: o.playerID,
+      name: pl.name || o.playerID.replace(/_\d+_[A-Z]+$/, '').replace(/_/g, ' '),
+      team: pl.teamID ? (onSgoHome === sgoHomeIsOurs ? 'home' : 'away') : null,
+      line,
+      over,
+      under,
+    });
+  }
+  for (const k of Object.keys(out)) out[k].sort((a, b) => b.line - a.line);
+  return out;
+}

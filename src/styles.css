@@ -1210,3 +1210,15 @@ body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--gr
 .profile-games { margin-top: 16px; }
 .mg-when { display: grid; text-align: right; }
 .acct-stats { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+
+/* ── Player props: tabs, over/unders, host picks ── */
+.pp-tabs { margin: 0 0 10px; }
+.pp-ou h4 { font-family: var(--display); font-weight: 400; font-size: 1.1rem; margin: 10px 0 6px; }
+.host-sub { margin: 10px 0 6px; font-weight: 700; color: var(--muted); font-size: 0.85rem; text-transform: uppercase; letter-spacing: .05em; }
+.prop-games { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.prop-games details { background: var(--grape-3); border: 2px solid var(--ink); border-radius: var(--r-sm); padding: 8px 12px; }
+.prop-games summary { display: flex; justify-content: space-between; gap: 10px; cursor: pointer; font-weight: 700; list-style: none; }
+.prop-games summary::-webkit-details-marker { display: none; }
+.prop-games summary small { color: var(--muted); font-weight: 600; }
+.prop-games summary small.custom { color: var(--gold); }
+.prop-games details[open] .chip-row { margin: 10px 0 6px; }

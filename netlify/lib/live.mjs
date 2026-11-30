@@ -3,7 +3,7 @@
 import { fetchEventOdds, mapOddsEvent } from './server.mjs';
 import { ensureEspnId, readLive } from './calls.mjs';
 import { fetchSummaryJson, norm, scorerFromText } from './espn.mjs';
-import { findSgoEvent, hasSgo, parseTdProps } from './sgo.mjs';
+import { findSgoEvent, hasSgo, parseOuProps, parseTdProps } from './sgo.mjs';
 
 export const WINDOW_SECONDS = 90;
 const REUSE_MS = 20_000; // another window refreshed this game this recently: reuse, no credits
@@ -45,6 +45,7 @@ export function liveTdProps(event, game, L) {
   return {
     anytime: props.anytime.filter((p) => !scored.has(norm(p.name))),
     first: anyTd ? [] : props.first,
+    ou: parseOuProps(event, game), // live over/under lines, as the books post them
   };
 }
 
@@ -96,7 +97,7 @@ export async function openLiveWindow(sb, { playerId, secret, gameId }) {
           const ev = await findSgoEvent(sb, game);
           if (ev?.status?.live || ev?.status?.started) {
             const p = liveTdProps(ev, game, L);
-            if (p.anytime.length || p.first.length) {
+            if (p.anytime.length || p.first.length || Object.values(p.ou).some((l) => l.length)) {
               const now = new Date().toISOString();
               await sb
                 .from('bbc_games')

@@ -4,6 +4,65 @@ import { fmtAm } from '../lib/format.js';
 import { onSlate } from '../lib/day.js';
 import { useToast } from './Toasts.jsx';
 import { LENGTHS, fmtLength } from './LengthPicker.jsx';
+import { PROP_TYPES, ALL_PROP_KEYS, enabledProps, hasGameOverride } from '../lib/props.js';
+
+// Which player props the room offers: a room-wide default, and per-game picks that override it.
+function PlayerPropsHost({ seat, room, games }) {
+  const [busy, run] = useAction();
+  const def = new Set(room.prop_markets?.default || ALL_PROP_KEYS);
+  const nfl = Object.values(games)
+    .filter((g) => g.sport_key === 'americanfootball_nfl' && !g.is_demo && !g.completed && g.live_state !== 'post')
+    .sort((a, b) => new Date(a.commence_time) - new Date(b.commence_time));
+  const toggle = (set, key) => {
+    const next = new Set(set);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return ALL_PROP_KEYS.filter((k) => next.has(k));
+  };
+  const chips = (set, onToggle) => (
+    <div className="chip-row wrap">
+      {PROP_TYPES.map((t) => (
+        <button type="button" key={t.key} className={`chip ${set.has(t.key) ? 'on' : ''}`} aria-pressed={set.has(t.key)} disabled={busy} onClick={() => onToggle(t.key)}>
+          {t.title}
+        </button>
+      ))}
+    </div>
+  );
+  if (!nfl.length && !room.sports?.includes('americanfootball_nfl')) return null;
+  return (
+    <section className="host-card">
+      <h3>🏈 Player props</h3>
+      <p className="muted">Pick the player props your room can bet. Every game follows the room setting unless you pick for that game.</p>
+      <p className="host-sub">Whole room</p>
+      {chips(def, (k) => run(() => api.setPropMarkets(seat, null, toggle(def, k))))}
+      {nfl.length > 0 && <p className="host-sub">By game</p>}
+      <ul className="prop-games">
+        {nfl.map((g) => {
+          const own = hasGameOverride(room, g.id);
+          const set = enabledProps(room, g.id);
+          return (
+            <li key={g.id}>
+              <details>
+                <summary>
+                  <span>
+                    {g.away_team.split(' ').slice(-1)[0]} @ {g.home_team.split(' ').slice(-1)[0]}
+                  </span>
+                  <small className={own ? 'custom' : ''}>{own ? `${set.size} of ${ALL_PROP_KEYS.length} props` : 'Room setting'}</small>
+                </summary>
+                {chips(set, (k) => run(() => api.setPropMarkets(seat, g.id, toggle(set, k))))}
+                {own && (
+                  <button type="button" className="link" disabled={busy} onClick={() => run(() => api.setPropMarkets(seat, g.id, null))}>
+                    Use the room setting
+                  </button>
+                )}
+              </details>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
 
 // How long the game runs: fixed lengths from when the room opened, +30 min, until a game
 // ends, or open-ended. When it runs out, betting closes and the winner is crowned.
@@ -574,6 +633,7 @@ export default function HostPanel({ seat, room, calls, answers, markets, games, 
         </p>
       </section>
       <LengthHost seat={seat} room={room} games={slate} />
+      <PlayerPropsHost seat={seat} room={room} games={slate} />
       <QuickCallsHost seat={seat} room={room} calls={calls} answers={answers} games={slate} events={events} />
       <BotsHost seat={seat} players={players} />
       <PropsHost seat={seat} markets={markets} games={slate} events={events} />

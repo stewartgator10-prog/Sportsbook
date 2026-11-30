@@ -11,7 +11,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { anthropicKey, oddsKey } from './env.mjs';
-import { ESPN_PATHS, etDate, fetchScoreboard, fetchSummary, firstTouchdownScorer, matchEvent, norm } from './espn.mjs';
+import { ESPN_PATHS, etDate, fetchScoreboard, fetchSummary, fetchSummaryJson, firstTouchdownScorer, matchEvent, norm } from './espn.mjs';
+import { readLive } from './calls.mjs';
 import { fetchEventById, fetchEventsInWindow, hasSgo, matchSgoEvent, parseResult } from './sgo.mjs';
 
 // Typical game length (minutes) before it's worth checking the paid sources for a final.
@@ -318,6 +319,68 @@ export async function runGrading(sb) {
   const { data: graded, error } = await sb.rpc('bbc_grade_completed_games');
   if (error) result.errors.push(`grade: ${error.message}`);
   result.graded_legs = graded ?? 0;
+  await statPass(sb, result);
   if (games.length) await aiPass(sb, games, result);
   return result;
+}
+
+// ───────────── player over/unders, from ESPN's final box score ─────────────
+export const OU_MARKETS = {
+  player_pass_tds: { cat: 'passing', label: 'TD', what: 'passing TDs' },
+  player_pass_yds: { cat: 'passing', label: 'YDS', what: 'passing yards' },
+  player_rush_yds: { cat: 'rushing', label: 'YDS', what: 'rushing yards' },
+  player_rec_yds: { cat: 'receiving', label: 'YDS', what: 'receiving yards' },
+};
+const playerKey = (s) => norm(String(s || '').replace(/\b(jr|sr|ii|iii|iv|v)\.?$/i, ''));
+
+// "Baker Mayfield Over 203.5 passing yds" → the player's name
+export const nameFromLabel = (label) => String(label || '').split(/ (?:Over|Under) /)[0];
+
+// → { status: 'won' | 'lost' | 'void', value, reason } (void when the player never shows up in the box score)
+export function gradeStat(players, market, name, side, line) {
+  const m = OU_MARKETS[market];
+  const key = playerKey(name);
+  const mine = players.filter((p) => playerKey(p.name) === key);
+  if (!mine.length) return { status: 'void', value: null, reason: `${name} didn't play` };
+  const row = mine.find((p) => p.cat === m.cat);
+  const value = row ? parseFloat(String(row.stats[m.label] ?? '0').replace(/[^\d.-]/g, '')) || 0 : 0;
+  const over = value > line;
+  const status = value === line ? 'void' : (side === 'over') === over ? 'won' : 'lost';
+  return { status, value, reason: `ESPN box score: ${name} finished with ${value} ${m.what}` };
+}
+
+export async function statPass(sb, result) {
+  const { data: legs } = await sb
+    .from('bbc_bet_legs')
+    .select('game_id, market, selection, point, label, bbc_games!inner(id, sport_key, espn_event_id, completed)')
+    .in('market', Object.keys(OU_MARKETS))
+    .eq('status', 'pending')
+    .eq('bbc_games.completed', true)
+    .limit(500);
+  if (!legs?.length) return;
+  const byGame = {};
+  for (const l of legs) (byGame[l.game_id] ||= []).push(l);
+  for (const [gameId, list] of Object.entries(byGame)) {
+    try {
+      const g = list[0].bbc_games;
+      if (!g.espn_event_id) continue;
+      const L = readLive(await fetchSummaryJson(g.sport_key, g.espn_event_id));
+      if (!L.completed || !L.players.length) continue;
+      const done = new Set();
+      for (const l of list) {
+        const k = `${l.market}|${l.selection}`;
+        if (done.has(k)) continue;
+        done.add(k);
+        const side = l.selection.split('|')[1];
+        const r = gradeStat(L.players, l.market, nameFromLabel(l.label), side, Number(l.point));
+        await sb.rpc('bbc_ai_grade_player', {
+          p_game: gameId, p_market: l.market, p_selection: l.selection, p_status: r.status,
+          p_suggestion: { outcome: r.status, confidence: 'high', reason: r.reason, source: 'espn', at: new Date().toISOString() }, p_auto: true,
+        });
+        result.stats = (result.stats || 0) + 1;
+      }
+    } catch (e) {
+      result.errors.push(`stats ${gameId}: ${e.message}`);
+    }
+  }
 }

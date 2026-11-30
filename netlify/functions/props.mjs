@@ -4,7 +4,7 @@
 import { adminClient, json } from '../lib/server.mjs';
 import { oddsKey } from '../lib/env.mjs';
 import { norm } from '../lib/espn.mjs';
-import { findSgoEvent, hasSgo, parseTdProps } from '../lib/sgo.mjs';
+import { findSgoEvent, hasSgo, parseOuProps, parseTdProps } from '../lib/sgo.mjs';
 
 const TTL_MS = 2 * 3600_000;
 const SPORTS = new Set(['americanfootball_nfl']);
@@ -13,8 +13,9 @@ async function fromSgo(sb, game) {
   if (!hasSgo()) return null;
   const event = await findSgoEvent(sb, game);
   if (!event) return null;
-  const props = parseTdProps(event, game);
-  return props.anytime.length || props.first.length ? { ...props, source: 'sports_game_odds' } : null;
+  const props = { ...parseTdProps(event, game), ou: parseOuProps(event, game) };
+  const any = props.anytime.length || props.first.length || Object.values(props.ou).some((l) => l.length);
+  return any ? { ...props, source: 'sports_game_odds' } : null;
 }
 
 async function fromOddsApi(game) {
@@ -56,7 +57,8 @@ export default async (req) => {
   if (!game) return json({ error: 'Game not found.' }, 404);
   if (!SPORTS.has(game.sport_key)) return json({ error: 'Player props are NFL only for now.' }, 400);
 
-  const fresh = game.props?.updated_at && Date.now() - new Date(game.props.updated_at).getTime() < TTL_MS;
+  // cached props from before over/unders existed (no `ou`) count as stale
+  const fresh = game.props?.updated_at && game.props.ou && Date.now() - new Date(game.props.updated_at).getTime() < TTL_MS;
   if (fresh || new Date(game.commence_time).getTime() <= Date.now()) return json({ ok: true, cached: true, props: game.props });
 
   // Only one phone fetches at a time; the others get the cached result a moment later.
