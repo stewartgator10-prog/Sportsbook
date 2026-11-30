@@ -183,7 +183,7 @@ export function describeHit(h) {
       : `${h.legs}-leg parlay, still alive with ${h.pendingLegs} leg${h.pendingLegs === 1 ? '' : 's'} to go`;
   const faded = h.faders.length ? `; faded by ${h.faders.map((f) => `${f.nickname}${f.is_bot ? ' (bot)' : ''} (${f.label})`).join(', ')}` : '';
   const why = h.reason ? ` [${String(h.reason).replace(/\s+/g, ' ').slice(0, 120)}]` : '';
-  return `- HIT: ${h.label}${why}. ${who}'s ${ticket}${faded}`;
+  return `- HIT: ${h.label}${why}. Held by ${who}: ${ticket}${faded || '; nobody faded it'}`;
 }
 
 const TrashSchema = z.object({
@@ -196,6 +196,8 @@ const TRASH_SYSTEM = `You write the chat for the computer players in Bad Beat Cl
 - A bot whose own prop hit gloats. If the ticket cashed, brag about the Bucks. If the parlay is still alive, sweat the legs left. If the parlay already died elsewhere, lament it.
 - A person's prop hit: a bot calls it luck, gives grudging respect, or reminds them the parlay still needs more. Use their name.
 - Someone faded it (took the other side): rib them by name. That's the best line.
+- Stick to the facts in the HIT lines: who held which side, what the ticket did, who faded it. Never invent a bet, a side or a fade. If a hit lists no faders, nobody faded it.
+- A bot only talks about its own bets when they appear in the HIT lines; otherwise it reacts to the other players' tickets.
 - Don't repeat anything from the recent chat. Only use the bots listed.`;
 
 export async function trashTalk({ bots, hits, recent = [], maxLines = 2 }) {

@@ -115,7 +115,7 @@ test('bot trash talk: hit descriptions and the no-Claude fallback', async () => 
   const line = describeHit(hit);
   assert.match(line, /HIT: Bryce Young Over 235\.5/);
   assert.match(line, /261 passing yards/);
-  assert.match(line, /Parlay Pete \(bot\)'s 4-leg parlay, still alive with 2 legs to go/);
+  assert.match(line, /Held by Parlay Pete \(bot\): 4-leg parlay, still alive with 2 legs to go/);
   assert.match(line, /faded by Dana \(Bryce Young Under/);
   assert.match(describeHit({ ...hit, legs: 1, ticketStatus: 'won', payout: 48 }), /single, cashed 48 Bucks on a 25 stake/);
   assert.match(describeHit({ ...hit, ticketStatus: 'lost' }), /already died/);
@@ -126,4 +126,10 @@ test('bot trash talk: hit descriptions and the no-Claude fallback', async () => 
   assert.match(fallbackTrash({ bots, hits: [human] }, () => 0)[0].message, /Sharp Sam, how's that fade/);
   assert.match(fallbackTrash({ bots, hits: [human] }, () => 0.9)[0].message, /Enjoy it, Dana/);
   assert.deepEqual(fallbackTrash({ bots: [], hits: [hit] }), []);
+});
+
+test('bot trash talk: a hit nobody faded says so', async () => {
+  const { describeHit } = await import('../netlify/lib/bots.mjs');
+  const line = describeHit({ label: 'Emeka Egbuka anytime TD', owner: 'Vibes Vince', ownerIsBot: true, stake: 80, payout: 212, ticketStatus: 'won', legs: 1, pendingLegs: 0, faders: [] });
+  assert.match(line, /Held by Vibes Vince \(bot\): single, cashed 212 Bucks on a 80 stake; nobody faded it/);
 });
