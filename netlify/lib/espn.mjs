@@ -134,3 +134,52 @@ export function firstTouchdownScorer(plays) {
   const td = plays.find((p) => /touchdown/i.test(p.type || ''));
   return td ? { name: scorerFromText(td.text), play: td } : null;
 }
+
+// Both teams in a game summary: ESPN team id, abbreviation and season record.
+export function summaryTeams(summary) {
+  const out = {};
+  for (const c of summary?.header?.competitions?.[0]?.competitors || []) {
+    out[c.homeAway] = { id: c.team?.id ? String(c.team.id) : null, abbr: c.team?.abbreviation || null, record: c.record?.[0]?.summary || c.record?.[0]?.displayValue || null };
+  }
+  return out;
+}
+
+// A team roster → { personKey(name): 'WR' | 'TE' | 'RB' | 'QB' | … }
+export function rosterPositions(json) {
+  const out = {};
+  for (const group of json?.athletes || []) {
+    for (const a of group.items || []) {
+      const pos = a.position?.abbreviation;
+      if (a.fullName && pos) out[personKey(a.fullName)] = pos;
+      if (a.displayName && pos) out[personKey(a.displayName)] = pos;
+    }
+  }
+  return out;
+}
+
+export async function fetchRoster(sportKey, teamId) {
+  const cfg = ESPN_PATHS[sportKey];
+  if (!cfg || !teamId) return null;
+  const res = await fetch(`${BASE}/${cfg.path}/teams/${teamId}/roster`);
+  if (!res.ok) return null;
+  return res.json();
+}
+
+// Player props + rosters + summary → positions on every player line, and a matchup line
+// for the game card: records and (for football) the two starting quarterbacks.
+export function withMatchup(props, summary, rosters = []) {
+  const pos = Object.assign({}, ...rosters.map(rosterPositions));
+  const tag = (p) => (pos[personKey(p.name)] ? { ...p, pos: pos[personKey(p.name)] } : p);
+  const out = { ...props };
+  for (const k of ['anytime', 'first']) if (Array.isArray(props[k])) out[k] = props[k].map(tag);
+  if (props.ou) out.ou = Object.fromEntries(Object.entries(props.ou).map(([k, list]) => [k, list.map(tag)]));
+  const teams = summaryTeams(summary);
+  const qb = (side) => (props.ou?.pass_yds || props.ou?.pass_tds || []).find((p) => p.team === side)?.name || null;
+  if (teams.home || teams.away) {
+    out.matchup = {
+      away: { record: teams.away?.record || null, qb: qb('away') },
+      home: { record: teams.home?.record || null, qb: qb('home') },
+    };
+  }
+  return out;
+}

@@ -3,6 +3,10 @@ import { fmtAm, fmtKickoff, fmtPoint } from '../lib/format.js';
 import { getsBack, nick, plainLeg } from '../lib/plain.js';
 import { usePro } from '../hooks/usePro.js';
 import Explainer from './Explainer.jsx';
+import { api } from '../lib/api.js';
+
+// NFL cards fetch their props once (cached on the server) so the card can show records and QBs.
+const asked = new Set();
 import { sportByKey, LIVE_SPORTS } from '../lib/sports.js';
 import PlayerProps from './PlayerProps.jsx';
 import { splitTeam } from '../lib/teams.js';
@@ -163,6 +167,14 @@ function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayer
 function matchup(game) {
   return `${nick(game.away_team, game.sport_key)} @ ${nick(game.home_team, game.sport_key)}`;
 }
+// "Panthers 5-5 · Buccaneers 6-4 · Young vs Mayfield"
+export function matchupLine(game) {
+  const m = game.props?.matchup || {};
+  const rec = (side, team) => (m[side]?.record ? `${nick(team, game.sport_key)} ${m[side].record}` : null);
+  const last = (n) => (n ? String(n).split(' ').filter((w) => !/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(w)).slice(-1)[0] : null);
+  const qbs = m.away?.qb && m.home?.qb ? `${last(m.away.qb)} vs ${last(m.home.qb)}` : null;
+  return [rec('away', game.away_team), rec('home', game.home_team), qbs].filter(Boolean).join(' · ');
+}
 function primetime(game) {
   if (game.sport_key !== 'americanfootball_nfl') return null;
   const d = new Date(game.commence_time);
@@ -198,6 +210,12 @@ function PickButton({ game, market, outcome, selected, onPick, locked, big = fal
 
 function SimpleCard({ game, selected, onPick, live, now, onGoLive, going, room, playersOpen, onShowPlayers, propCount, onShowProps }) {
   const [more, setMore] = useState(false);
+  useEffect(() => {
+    if (game.sport_key !== 'americanfootball_nfl' || game.is_demo || game.props?.matchup || asked.has(game.id)) return;
+    if (new Date(game.commence_time).getTime() <= Date.now()) return;
+    asked.add(game.id);
+    api.loadProps(game.id).catch(() => {});
+  }, [game.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const started = new Date(game.commence_time).getTime() <= now;
   const liveSport = LIVE_SPORTS.has(game.sport_key) && !game.is_demo;
   const liveOpen = started && !!live?.open;
@@ -225,6 +243,7 @@ function SimpleCard({ game, selected, onPick, live, now, onGoLive, going, room, 
             matchup(game)
           )}
         </h3>
+        {game.props?.matchup && <p className="sg-matchup">{matchupLine(game)}</p>}
       </header>
       {started && !game.completed && liveSport && <LiveStrip game={game} live={live} now={now} onGoLive={onGoLive} going={going} />}
       <p className="sg-q">Who wins?</p>

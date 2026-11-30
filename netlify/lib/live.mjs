@@ -121,7 +121,12 @@ export async function openLiveWindow(sb, { playerId, secret, gameId }) {
         else {
           const ev = await findSgoEvent(sb, game);
           if (ev?.status?.live || ev?.status?.started) {
-            const p = liveTdProps(ev, game, L);
+            let p = liveTdProps(ev, game, L);
+            // keep the positions and matchup line from the pregame load
+            const pos = {};
+            for (const x of [...(game.props?.anytime || []), ...(game.props?.first || []), ...Object.values(game.props?.ou || {}).flat()]) if (x.pos) pos[x.id] = x.pos;
+            const tag = (x) => (pos[x.id] ? { ...x, pos: pos[x.id] } : x);
+            p = { ...p, anytime: p.anytime.map(tag), first: p.first.map(tag), ou: Object.fromEntries(Object.entries(p.ou || {}).map(([k, l]) => [k, l.map(tag)])), matchup: game.props?.matchup };
             if (p.anytime.length || p.first.length || Object.values(p.ou).some((l) => l.length)) {
               const now = new Date().toISOString();
               await sb

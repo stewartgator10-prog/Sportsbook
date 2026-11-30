@@ -1355,3 +1355,4 @@ body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--gr
 .lane .av-z i { animation-name: zzz-up; }
 @keyframes zzz-up { 0% { opacity: 0; transform: translate(0, 0) scale(0.6); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(-4px, -30px) scale(1.1); } }
 .lane-tag { z-index: 2; }
+.sg-matchup { margin: 4px 0 0; color: var(--muted); font-size: 0.85rem; font-weight: 600; }

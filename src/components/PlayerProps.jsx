@@ -53,7 +53,10 @@ export function rolesFrom(props) {
   const rec = has('rec_yds');
   const roles = {};
   const all = new Set([...pass, ...rush.keys(), ...rec.keys()]);
+  // real positions from the roster when the server has them
+  for (const p of [...(props?.anytime || []), ...(props?.first || []), ...Object.values(ou).flat()]) if (p.pos) roles[p.id] = p.pos;
   for (const id of all) {
+    if (roles[id]) continue;
     if (pass.has(id)) roles[id] = 'QB';
     else if (rush.has(id) && (!rec.has(id) || rush.get(id) >= rec.get(id))) roles[id] = 'RB';
     else if (rec.has(id)) roles[id] = 'WR/TE';
