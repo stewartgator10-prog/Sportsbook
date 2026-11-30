@@ -22,7 +22,7 @@ const STAT = {
   player_points: 'points',
   player_rebounds: 'rebounds',
   player_assists: 'assists',
-  player_threes: 'threes',
+  player_threes: '3-pointers',
 };
 const playerName = (label) => String(label || '').replace(/ (anytime|first) TD$/i, '').split(/ (?:Over|Under) /)[0];
 

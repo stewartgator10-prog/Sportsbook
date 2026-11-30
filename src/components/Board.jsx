@@ -258,7 +258,7 @@ function SimpleCard({ game, selected, onPick, live, now, onGoLive, going, room, 
       )}
       {props && (
         <button type="button" className={`sg-scorers ${playersOpen ? 'on' : ''}`} onClick={onShowPlayers} aria-expanded={playersOpen}>
-          {propSport(game.sport_key) === 'basketball' ? '🏀 Big nights: points, boards, threes' : '🏈 Who scores tonight?'} <span aria-hidden="true">{playersOpen ? '▴' : '▾'}</span>
+          {propSport(game.sport_key) === 'basketball' ? '🏀 Big nights: points, rebounds, 3-pointers' : '🏈 Who scores tonight?'} <span aria-hidden="true">{playersOpen ? '▴' : '▾'}</span>
         </button>
       )}
       {(spreads || totals || propCount > 0) && (

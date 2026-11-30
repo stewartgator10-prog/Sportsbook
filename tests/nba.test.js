@@ -38,7 +38,7 @@ test('NBA: grading from the ESPN box score, threes from "made-attempted", DNP vo
 
 test('NBA: plain words and prop kinds per sport', () => {
   assert.equal(plainLeg({ market: 'player_points', selection: 'X|over', point: 24.5, label: 'LaMelo Ball Over 24.5 points' }), 'LaMelo Ball 25+ points');
-  assert.equal(plainLeg({ market: 'player_threes', selection: 'X|under', point: 3.5, label: 'LaMelo Ball Under 3.5 threes made' }), 'LaMelo Ball under 4 threes');
+  assert.equal(plainLeg({ market: 'player_threes', selection: 'X|under', point: 3.5, label: 'LaMelo Ball Under 3.5 threes made' }), 'LaMelo Ball under 4 3-pointers');
   assert.equal(plainLeg({ market: 'player_receptions', selection: 'X|over', point: 5.5, label: 'Tetairoa McMillan Over 5.5 receptions' }), 'Tetairoa McMillan 6+ catches');
   assert.deepEqual(propTypesFor('basketball_nba').map((t) => t.key), ['points', 'rebounds', 'assists', 'threes']);
   assert.ok(propTypesFor('americanfootball_nfl').some((t) => t.key === 'receptions'));

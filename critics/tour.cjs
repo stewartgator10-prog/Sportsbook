@@ -77,13 +77,13 @@ async function step(label, fn) {
   });
 
   await step('track', async () => {
-    await page.getByRole('button', { name: /Track/ }).last().click({ force: true });
+    await page.getByRole('button', { name: /Track/ }).last().click();
     await page.waitForTimeout(800);
     await shot(page, 'room-track', 'The Track tab (the race, the live feed)');
   });
 
   await step('board', async () => {
-    await page.getByRole('button', { name: /Board/ }).last().click({ force: true });
+    await page.getByRole('button', { name: /Board/ }).last().click();
     await page.waitForTimeout(1200);
     await shot(page, 'board', 'The Board tab: today\'s games and lines');
     await shot(page, 'board-full', 'The whole board, scrolled', true);
@@ -108,7 +108,7 @@ async function step(label, fn) {
   });
 
   await step('player props', async () => {
-    await page.getByRole('button', { name: /Board/ }).last().click({ force: true });
+    await page.getByRole('button', { name: /Board/ }).last().click();
     await page.waitForTimeout(500);
     const link = page.getByText(/Who scores tonight|Big nights|Player props/).first();
     if (await link.count()) {
@@ -122,13 +122,13 @@ async function step(label, fn) {
   });
 
   await step('tickets', async () => {
-    await page.getByRole('button', { name: /My tickets/ }).click({ force: true });
+    await page.getByRole('button', { name: /My tickets/ }).click();
     await page.waitForTimeout(800);
     await shot(page, 'my-tickets', 'My tickets tab');
   });
 
   await step('host tab + bots', async () => {
-    await page.getByRole('button', { name: /Host/ }).last().click({ force: true });
+    await page.getByRole('button', { name: /Host/ }).last().click();
     await page.waitForTimeout(800);
     await shot(page, 'host-tab', 'Host tab (host-only controls)', true);
     // Three computer players, then let them take a turn so the room has some life.
@@ -171,7 +171,7 @@ async function step(label, fn) {
     await step('host feed', async () => {
       await page.goto(`${URL}/r/${code}`);
       await page.waitForTimeout(2000);
-      await page.getByRole('button', { name: /Track/ }).click({ force: true });
+      await page.getByRole('button', { name: /Track/ }).click();
       await page.waitForTimeout(1500);
       await shot(page, 'host-feed', 'Back on the host: the Track tab and feed after the friend joined', true);
     });

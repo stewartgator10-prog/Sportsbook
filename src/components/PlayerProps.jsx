@@ -65,7 +65,7 @@ export function rolesFrom(props) {
 }
 
 // Plain words for one side of an over/under ("throws 2+ TDs", "56+ yards").
-const UNIT = { receptions: 'catches', points: 'points', rebounds: 'rebounds', assists: 'assists', threes: 'threes' };
+const UNIT = { receptions: 'catches', points: 'points', rebounds: 'rebounds', assists: 'assists', threes: '3-pointers' };
 function ouWords(type, line, side) {
   const n = Math.floor(line);
   if (type.key === 'pass_tds') return side === 'over' ? `Throws ${n + 1}+ TDs` : n === 0 ? 'Throws no TDs' : `Throws ${n} or fewer`;
@@ -81,7 +81,7 @@ const TABS = [
   ['points', '🏀 Points'],
   ['rebounds', '🙌 Rebounds'],
   ['assists', '🤝 Assists'],
-  ['threes', '👌 Threes'],
+  ['threes', '👌 3-pointers'],
 ];
 
 // Player props for one NFL game: TD scorers plus passing / rushing / receiving over-unders,
