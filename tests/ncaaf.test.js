@@ -82,3 +82,30 @@ test('college: "Archibald Manning" props show and grade as ESPN\'s "Arch Manning
   const twoSmiths = [{ name: 'Jalen Smith', cat: 'receiving', stats: { YDS: '80' } }, { name: 'Jordan Smith', cat: 'receiving', stats: { YDS: '10' } }];
   assert.equal(gradeStat(twoSmiths, 'player_rec_yds', 'Jay Smith', 'over', 40.5).status, 'void');
 });
+
+test('grading: who played, when the box score only lists players with stats', async () => {
+  const { participation, gradeStat, playMentions } = await import('../netlify/lib/grading.mjs');
+  const players = [
+    { name: 'Gunner Stockton', team: 'Georgia Bulldogs', cat: 'passing', stats: { YDS: '220' } },
+    { name: 'Justin Williams', team: 'Georgia Bulldogs', cat: 'defensive', stats: { TOT: '6' } },
+  ];
+  const plays = [
+    { text: '(9:12) Shotgun #2 G.Stockton pass incomplete short right to #84 L.Loftin (#5 J.Williams).' },
+    { text: '(8:40) #2 G.Stockton pass short middle to #10 C.Brown for 7 yards (#21 T.Jones)' },
+    { text: '(8:01) #7 D.Gatling PENALTY UGA False Start 5 yards' },
+  ];
+  const L = { players, plays, injuries: { cashjones: 'Out' } };
+  assert.ok(playMentions(plays).has('loftin:l'));
+  assert.ok(!playMentions(plays).has('jones:t'), 'tacklers in parentheses are not counted');
+  assert.ok(playMentions(plays).has('gatling:d'), 'a name followed by a capitalized word still counts');
+  // targeted but no catch: he played, so "no catches" wins and the over loses
+  assert.deepEqual(participation(L, 'Luke Loftin'), { played: true });
+  assert.equal(gradeStat(players, 'player_receptions', 'Luke Loftin', 'under', 0.5).status, 'won');
+  assert.equal(gradeStat(players, 'player_rec_yds', 'Luke Loftin', 'over', 4.5).status, 'lost');
+  // listed Out: refund
+  assert.ok(participation(L, 'Cash Jones').out);
+  // no trace at all: the host decides (he may have sat, or never touched the ball)
+  assert.ok(participation(L, 'Pat Nobody').unknown);
+  // a missing "Jordan Williams" never borrows LB Justin Williams' row or his tackle mentions
+  assert.ok(participation(L, 'Jordan Williams').unknown);
+});

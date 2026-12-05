@@ -205,7 +205,7 @@ export function withMatchup(props, summary, rosters = []) {
   for (const k of ['anytime', 'first']) if (Array.isArray(props[k])) out[k] = props[k].map(tag);
   if (props.ou) out.ou = Object.fromEntries(Object.entries(props.ou).map(([k, list]) => [k, list.map(tag)]));
   const teams = summaryTeams(summary);
-  const qb = (side) => (props.ou?.pass_yds || props.ou?.pass_tds || []).find((p) => p.team === side)?.name || null;
+  const qb = (side) => (out.ou?.pass_yds || out.ou?.pass_tds || []).find((p) => p.team === side)?.name || null;
   if (teams.home || teams.away) {
     out.matchup = {
       away: { record: teams.away?.record || null, qb: qb('away') },

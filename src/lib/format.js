@@ -22,6 +22,10 @@ const implies = (a, b) =>
   ((a.selection === b.selection && ['h2h', 'spreads'].includes(a.market) && ['h2h', 'spreads'].includes(b.market)) ||
     (PLAYER.test(a.market) && PLAYER.test(b.market) && pid(a) === pid(b)));
 
+// Does this ticket have two picks on the same player in one game? (They pay as one; the slip says so.)
+export const hasSamePlayerPair = (legs) =>
+  legs.some((a, i) => legs.some((b, j) => j > i && (a.gameKey ?? a.game_id) === (b.gameKey ?? b.game_id) && PLAYER.test(a.market) && implies(a, b)));
+
 export function parlayDecimal(legs) {
   const groups = {};
   legs.forEach((l, i) => (groups[l.gameKey ?? l.game_id ?? `_${i}`] ||= []).push(l));

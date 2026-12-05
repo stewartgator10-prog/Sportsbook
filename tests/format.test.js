@@ -63,3 +63,11 @@ test('names the parlay type', () => {
   assert.equal(parlayKind([L('a'), L('a')]), 'SGP');
   assert.equal(parlayKind([L('a'), L('a'), L('b')]), 'SGP+');
 });
+
+test('the slip spots two picks on the same player', async () => {
+  const { hasSamePlayerPair } = await import('../src/lib/format.js');
+  const L = (gameKey, market, selection) => ({ gameKey, market, selection, price: -110 });
+  assert.equal(hasSamePlayerPair([L('a', 'player_td', 'HUB'), L('a', 'player_rush_yds', 'HUB|over')]), true);
+  assert.equal(hasSamePlayerPair([L('a', 'player_td', 'HUB'), L('a', 'player_rush_yds', 'QB|over')]), false);
+  assert.equal(hasSamePlayerPair([L('a', 'h2h', 'X'), L('a', 'spreads', 'X')]), false);
+});
