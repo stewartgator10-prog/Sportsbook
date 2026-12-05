@@ -161,7 +161,8 @@ export function rosterPositions(json) {
 export async function fetchRoster(sportKey, teamId) {
   const cfg = ESPN_PATHS[sportKey];
   if (!cfg || !teamId) return null;
-  const res = await fetch(`${BASE}/${cfg.path}/teams/${teamId}/roster`);
+  // ESPN stops at 100 players unless asked; college rosters run 120+.
+  const res = await fetch(`${BASE}/${cfg.path}/teams/${teamId}/roster?limit=300`);
   if (!res.ok) return null;
   return res.json();
 }
