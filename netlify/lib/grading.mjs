@@ -354,7 +354,7 @@ const rowsFor = (players, name) => matchRows(players, name).rows;
 
 // Who the play-by-play names: "#22 J.Haynes rush left", "pass incomplete to A.Brown" → {"haynes:j", "brown:a"}.
 // Box scores only list a player under a stat he recorded, so a receiver who played and caught
-// nothing is missing there but usually shows up here (targeted, blocked for, penalized).
+// nothing is missing there but usually shows up here (ran, threw, targeted).
 export function playMentions(plays) {
   const seen = new Set();
   for (const p of plays || []) {
@@ -376,11 +376,13 @@ export const nameFromLabel = (label) => String(label || '').split(/ (?:Over|Unde
 //   { unknown: reason } no trace anywhere: he sat, or played without touching the ball → ask the host
 export function participation(L, name) {
   const st = L.injuries?.[playerKey(name)];
-  if (st && /^(out|injured reserve|suspended)/i.test(st)) return { out: `${name} was ${st.toLowerCase()}` };
+  if (st && /^(out|injured reserve|suspen)/i.test(st)) return { out: `${name} was ${/^suspen/i.test(st) ? 'suspended' : st.toLowerCase()}` };
   const { rows, ambiguous } = matchRows(L.players, name);
   if (ambiguous) return { out: `couldn't tell which ${name} it was` };
   if (rows.length && !rows.every((p) => p.dnp)) return { played: true };
   if (rows.length) return { out: `${name} didn't play` };
+  // NBA box scores list everyone who dressed (DNPs included), so missing there means inactive.
+  if (String(L.sport || '').startsWith('basketball')) return { out: `${name} was inactive` };
   const li = lastInitial(name);
   // "J.Williams" in the plays only counts if no other J. Williams is in the box score.
   const namesake = L.players.some((p) => lastInitial(p.name) === li);
@@ -425,6 +427,7 @@ export async function statPass(sb, result) {
       const L = readLive(await fetchSummaryJson(g.sport_key, espnId));
       if (!L.completed || !L.players.length) continue;
       L.mentions = playMentions(L.plays);
+      L.sport = g.sport_key;
       const done = new Set();
       for (const l of list) {
         const k = `${l.market}|${l.selection}`;

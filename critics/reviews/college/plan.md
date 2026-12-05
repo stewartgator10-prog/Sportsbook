@@ -23,7 +23,7 @@
 ## Round 3 changes (after Gambler 7 blocks, Fan 9 approves)
 
 - **Gambler blocker, "no stats" voids:** a player missing from the box score is no longer refunded on sight.
-  - Named anywhere in the play-by-play (targeted, ran, penalized; tacklers in parentheses don't count): he played, so his line is 0. "No catches" wins and the over loses.
+  - Named anywhere in the play-by-play (ran, threw, targeted; anyone in parentheses, tacklers and penalized players, doesn't count): he played, so his line is 0. "No catches" wins and the over loses.
   - Listed Out / IR / suspended: refund, as before.
   - No trace at all (sat out, or played without being mentioned): not auto-graded. The host gets it in Live games, pre-marked "he had 0", with Void one tap away.
   - On GT @ UGA, five targeted receivers who caught nothing now grade as played (Allen, Corbo, Plummer, Gatling, Penson).

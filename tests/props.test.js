@@ -101,3 +101,10 @@ test('matchup: real positions from the roster, records and starting QBs from the
   assert.equal(out.ou.rec_yds[0].pos, 'WR');
   assert.deepEqual(out.matchup, { away: { record: '5-5', qb: 'Bryce Young' }, home: { record: '6-4', qb: 'Baker Mayfield' } });
 });
+
+test('NBA: missing from the box score means inactive; Suspension is a refund', () => {
+  const nba = { players: [{ name: 'Jalen Brunson', stats: { PTS: '30' } }], plays: [], injuries: { mikalbridges: 'Suspension' }, sport: 'basketball_nba' };
+  assert.ok(participation(nba, 'Josh Hart').out);
+  assert.match(participation(nba, 'Mikal Bridges').out, /suspended/);
+  assert.deepEqual(participation(nba, 'Jalen Brunson'), { played: true });
+});
