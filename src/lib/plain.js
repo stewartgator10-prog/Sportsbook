@@ -10,7 +10,7 @@ export const nick = (team, sportKey = '') => {
   return (CLASHES.has(main) && sub ? sub : main) || team;
 };
 
-const whole = (n) => Math.round(Number(n) || 0);
+export const whole = (n) => Math.round(Math.round((Number(n) || 0) * 100) / 100);
 // "Bet 10 → get 26 back": what a stake returns if the pick hits (stake included).
 export const getsBack = (price, stake = 10) => whole(stake * amToDec(price));
 
@@ -137,6 +137,8 @@ const SLANG = [
   [/\bcashing\b/gi, keepCase('hitting')],
   [/\bcashed\b/gi, keepCase('hit')],
   [/\bplus points\b/gi, 'with the points'],
+  [/\bat plus money\b/gi, 'as the underdog'],
+  [/\bplus money\b/gi, 'underdog odds'],
   [/\ba [+-]\d+(?:\.5)? dog\b/gi, keepCase('an underdog')],
   [/[+-]\d+(?:\.5)? dog\b/gi, 'underdog'],
 ];

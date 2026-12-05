@@ -95,11 +95,12 @@ export default async (req) => {
     const espnId = await ensureEspnId(sb, game);
     if (espnId) {
       const summary = await fetchSummaryJson(game.sport_key, espnId);
-      props = vetProps(props, injuryReport(summary));
-      // real positions (WR vs TE) and the matchup line: records + starting QBs
+      // real positions (WR vs TE), ESPN's spelling of names, and the matchup line: records + QBs
       const teams = summaryTeams(summary);
       const rosters = await Promise.all([teams.away?.id, teams.home?.id].map((id) => fetchRoster(game.sport_key, id).catch(() => null)));
       props = withMatchup(props, summary, rosters); // [away, home]
+      // then ESPN's injury report, which uses ESPN's names too
+      props = vetProps(props, injuryReport(summary));
     }
   } catch (e) {
     console.error('injury report', game.id, e.message);

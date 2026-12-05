@@ -2,7 +2,7 @@ import Ticket from './Ticket.jsx';
 import { timeAgo } from '../lib/format.js';
 import { ITEMS } from '../lib/items.js';
 import { characterOf } from '../lib/characters.js';
-import { dejargon, partyWords, plainLeg } from '../lib/plain.js';
+import { dejargon, nick, partyWords, plainLeg } from '../lib/plain.js';
 import { fmtAm } from '../lib/format.js';
 import { usePro } from '../hooks/usePro.js';
 import { potentialPayout } from './ticket-math.js';
@@ -66,7 +66,7 @@ export default function Feed({ events, bets, legsByBet, players, reactionsByBet,
           const reason = pl.reason || m[2] || '';
           const won = pl.status === 'won';
           const holders = (pl.holders || []).map((n, i) => (pl.holder_ids?.[i] === meId ? 'you' : n));
-          const matchup = pl.market === 'totals' && pl.event ? pl.event.split(' @ ').map((t) => t.split(' ').slice(-1)[0]).join(' @ ') : null;
+          const matchup = pl.market === 'totals' && pl.event ? pl.event.split(' @ ').map((t) => nick(t, games?.[pl.game_id]?.sport_key)).join(' @ ') : null;
           return (
             <li key={e.id} className={`feed-line feed-livesettle ls-${won ? 'won' : 'lost'}${isFresh(e) ? ' fresh' : ''}`}>
               <span className="feed-icon" aria-hidden="true">

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { api } from '../lib/api.js';
+import { nick } from '../lib/plain.js';
 
-const nick = (t) => String(t || '').split(' ').slice(-1)[0];
 const hms = (ms) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
@@ -54,7 +54,7 @@ export default function GameClock({ room, games, now, pendingTickets }) {
   if (room.end_game_id) {
     return (
       <div className="game-clock" role="status">
-        <span>🏁 Ends when <b>{endGame ? `${nick(endGame.away_team)} @ ${nick(endGame.home_team)}` : 'the featured game'}</b> goes final</span>
+        <span>🏁 Ends when <b>{endGame ? `${nick(endGame.away_team, endGame.sport_key)} @ ${nick(endGame.home_team, endGame.sport_key)}` : 'the featured game'}</b> goes final</span>
         {endGame?.live_detail && <span className="gc-sub">{endGame.live_detail}</span>}
       </div>
     );

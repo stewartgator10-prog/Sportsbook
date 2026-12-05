@@ -64,3 +64,21 @@ test('college: positions match on last name + first initial within the team ("Gi
   const out = withMatchup(props, {}, [away, home]);
   assert.deepEqual(out.anytime.map((p) => p.pos || null), ['QB', 'RB', null]);
 });
+
+test('college: "Archibald Manning" props show and grade as ESPN\'s "Arch Manning"', async () => {
+  const { withMatchup } = await import('../netlify/lib/espn.mjs');
+  const { gradeStat, didNotPlay } = await import('../netlify/lib/grading.mjs');
+  const away = { athletes: [{ position: 'offense', items: [{ fullName: 'Arch Manning', position: { abbreviation: 'QB' } }] }] };
+  const out = withMatchup({ anytime: [], first: [], ou: { pass_yds: [{ id: 'A', name: 'Archibald Manning', team: 'away', line: 196.5 }] } }, {}, [away, null]);
+  assert.equal(out.ou.pass_yds[0].name, 'Arch Manning');
+  assert.equal(out.ou.pass_yds[0].pos, 'QB');
+  // an older bet still labelled "Archibald Manning" grades against the box score's "Arch Manning"
+  const box = [{ name: 'Arch Manning', team: 'Texas Longhorns', cat: 'passing', stats: { YDS: '143', TD: '1' } }, { name: 'Gunner Stockton', team: 'Georgia Bulldogs', cat: 'passing', stats: { YDS: '220' } }];
+  assert.equal(didNotPlay({ players: box, injuries: {} }, 'Archibald Manning'), null);
+  const g = gradeStat(box, 'player_pass_yds', 'Archibald Manning', 'over', 196.5);
+  assert.equal(g.status, 'lost');
+  assert.equal(g.value, 143);
+  // two players who both fit "J. Smith": no guess, so it's a refund rather than a wrong grade
+  const twoSmiths = [{ name: 'Jalen Smith', cat: 'receiving', stats: { YDS: '80' } }, { name: 'Jordan Smith', cat: 'receiving', stats: { YDS: '10' } }];
+  assert.equal(gradeStat(twoSmiths, 'player_rec_yds', 'Jay Smith', 'over', 40.5).status, 'void');
+});

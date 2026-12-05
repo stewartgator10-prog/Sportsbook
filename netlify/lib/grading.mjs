@@ -11,7 +11,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { anthropicKey, oddsKey } from './env.mjs';
-import { ESPN_PATHS, etDate, fetchScoreboard, fetchSummary, fetchSummaryJson, firstTouchdownScorer, matchEvent, norm, personKey } from './espn.mjs';
+import { ESPN_PATHS, etDate, fetchScoreboard, fetchSummary, fetchSummaryJson, firstTouchdownScorer, matchEvent, norm, personKey, lastInitial } from './espn.mjs';
 import { ensureEspnId, readLive } from './calls.mjs';
 import { fetchEventById, fetchEventsInWindow, hasSgo, matchSgoEvent, parseResult } from './sgo.mjs';
 
@@ -337,6 +337,16 @@ export const OU_MARKETS = {
   player_threes: { label: '3PT', what: 'threes made', made: true },
 };
 const playerKey = personKey;
+// Exact name first; otherwise last name + first initial, but only if exactly one player fits
+// ("Archibald Manning" on an older bet vs "Arch Manning" in ESPN's box score).
+function rowsFor(players, name) {
+  const key = playerKey(name);
+  const exact = players.filter((p) => playerKey(p.name) === key);
+  if (exact.length) return exact;
+  const li = lastInitial(name);
+  const loose = li ? players.filter((p) => lastInitial(p.name) === li) : [];
+  return new Set(loose.map((p) => playerKey(p.name))).size === 1 ? loose : [];
+}
 
 // "Baker Mayfield Over 203.5 passing yds" → the player's name
 export const nameFromLabel = (label) => String(label || '').split(/ (?:Over|Under) /)[0];
@@ -347,14 +357,13 @@ export function didNotPlay(L, name) {
   const key = playerKey(name);
   const st = L.injuries?.[key];
   if (st && /^(out|injured reserve|suspended)/i.test(st)) return `${name} was ${st.toLowerCase()}`;
-  if (!L.players.some((p) => playerKey(p.name) === key)) return `${name} has no stats in the box score`;
+  if (!rowsFor(L.players, name).length) return `${name} has no stats in the box score`;
   return null;
 }
 
 export function gradeStat(players, market, name, side, line) {
   const m = OU_MARKETS[market];
-  const key = playerKey(name);
-  const mine = players.filter((p) => playerKey(p.name) === key);
+  const mine = rowsFor(players, name);
   if (!mine.length || mine.every((p) => p.dnp)) return { status: 'void', value: null, reason: `${name} didn't play` };
   const row = m.cat ? mine.find((p) => p.cat === m.cat) : mine.find((p) => p.stats?.[m.label] !== undefined);
   const raw = String(row?.stats?.[m.label] ?? '0');

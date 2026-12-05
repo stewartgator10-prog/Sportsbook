@@ -170,7 +170,7 @@ export async function fetchRoster(sportKey, teamId) {
 // Player props + rosters + summary → positions on every player line, and a matchup line
 // for the game card: records and (for football) the two starting quarterbacks.
 // "Giovanni Lopez" (odds feed) vs "Gio Lopez" (ESPN): last name + first initial, within one team.
-const lastInitial = (name) => {
+export const lastInitial = (name) => {
   const w = String(name || '').replace(/\s+(jr|sr|ii|iii|iv|v)\.?$/i, '').trim().split(/\s+/);
   return w.length > 1 ? `${norm(w[w.length - 1])}:${norm(w[0])[0]}` : null;
 };
@@ -179,10 +179,11 @@ function rosterIndex(json) {
   const loose = {};
   for (const group of json?.athletes || []) {
     for (const a of group.items || [group]) {
-      const k = lastInitial(a.fullName || a.displayName);
+      const name = a.fullName || a.displayName;
+      const k = lastInitial(name);
       const pos = a.position?.abbreviation;
       if (!k || !pos) continue;
-      loose[k] = loose[k] === undefined ? pos : loose[k] === pos ? pos : null; // ambiguous → no guess
+      loose[k] = loose[k] === undefined ? { pos, name } : null; // two players fit → no guess
     }
   }
   return { exact, loose };
@@ -193,10 +194,12 @@ export function withMatchup(props, summary, rosters = []) {
   const idx = rosters.map((r) => (r ? rosterIndex(r) : null));
   const exact = Object.assign({}, ...idx.filter(Boolean).map((i) => i.exact));
   const sideIdx = (team) => (team === 'away' ? idx[0] : team === 'home' ? idx[1] : null);
-  const find = (p) => exact[personKey(p.name)] || sideIdx(p.team)?.loose[lastInitial(p.name)] || null;
+  // A loose match also takes ESPN's spelling ("Archibald Manning" → "Arch Manning"), so the bet's
+  // label uses the same name as ESPN's box score and play-by-play when it's graded.
   const tag = (p) => {
-    const pos = find(p);
-    return pos ? { ...p, pos } : p;
+    if (exact[personKey(p.name)]) return { ...p, pos: exact[personKey(p.name)] };
+    const hit = sideIdx(p.team)?.loose[lastInitial(p.name)];
+    return hit ? { ...p, pos: hit.pos, name: hit.name, feed_name: p.name } : p;
   };
   const out = { ...props };
   for (const k of ['anytime', 'first']) if (Array.isArray(props[k])) out[k] = props[k].map(tag);

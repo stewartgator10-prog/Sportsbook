@@ -77,3 +77,10 @@ test('plain words: the jargon filter leaves the bots\' names alone', async () =>
   assert.equal(dejargon('Fade Fiona says your three-leg dreams are cute, Parlay Pete.'), 'Fade Fiona says your three-pick dreams are cute, Parlay Pete.');
   assert.equal(dejargon('Steady money beats flashy parlays. Fade the Bucks.'), 'Steady money beats flashy combo tickets. Bet against the Bucks.');
 });
+
+test('plain words: whole Bucks round from cents (25 x 2.3 = 57.4999... in floating point shows 58)', async () => {
+  const { whole, dejargon } = await import('../src/lib/plain.js');
+  assert.equal(whole(25 * 2.3), 58);
+  assert.equal(whole(57.25), 57);
+  assert.equal(dejargon('Taking Texas at plus money, Sam.'), 'Taking Texas as the underdog, Sam.');
+});

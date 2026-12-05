@@ -47,6 +47,12 @@ test('SGP pricing matches the server', () => {
   assert.equal(r6(parlayDecimal([L('a', 'h2h', 'Y', 250), L('a', 'spreads', 'Y', -110)])), 3.5);
   assert.equal(r6(parlayDecimal([L('a', 'player_first_td', 'P1', 600), L('a', 'player_td', 'P1', 150)])), 7);
   assert.equal(r6(parlayDecimal([L('a', 'spreads', 'X', -110), L('a', 'totals', 'Over', -110), L('b', 'h2h', 'Z', 120)])), 7.436364);
+  // two picks on the same player pay as the riskier one: "no catches" already means "under 4.5 yards"
+  assert.equal(r6(parlayDecimal([L('a', 'player_receptions', 'LOFTIN|under', 140), L('a', 'player_rec_yds', 'LOFTIN|under', -110)])), 2.4);
+  assert.equal(decToAm(parlayDecimal([L('a', 'player_receptions', 'LOFTIN|over', -125), L('a', 'player_rec_yds', 'LOFTIN|over', 100)])), 100);
+  assert.equal(r6(parlayDecimal([L('a', 'player_td', 'HUB', 150), L('a', 'player_rush_yds', 'HUB|over', -115)])), 2.5);
+  // different players in the same game still stack (with the same-game trim)
+  assert.equal(r6(parlayDecimal([L('a', 'player_pass_yds', 'QB|over', -115), L('a', 'player_rec_yds', 'WR|over', -115)])), r6(1 + (amToDec(-115) ** 2 - 1) * 0.9));
   // the live SGP from the database test: Vikings ML -740, Vikings -10.5 -104, Over -107 → +252
   assert.equal(decToAm(parlayDecimal([L('v', 'h2h', 'MIN', -740), L('v', 'spreads', 'MIN', -104), L('v', 'totals', 'Over', -107)])), 252);
 });

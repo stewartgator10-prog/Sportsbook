@@ -11,14 +11,16 @@ export function fmtBucks(n) {
 }
 
 // Same rules as bbc_parlay_decimal in the database (keep them in step):
-// legs from one game form a same-game parlay. A team's moneyline + spread, or a player's
-// first TD + anytime TD, pay as the riskier of the pair (one implies the other); any other
-// extra same-game leg keeps 90% of the profit it adds. Games multiply together (SGP+).
-const PAIRS = [
-  ['h2h', 'spreads'],
-  ['player_td', 'player_first_td'],
-];
-const implies = (a, b) => a.selection === b.selection && a.market !== b.market && PAIRS.some((p) => p.includes(a.market) && p.includes(b.market));
+// legs from one game form a same-game parlay. A team's moneyline + spread pay as the riskier of
+// the pair (one implies the other), and so do any two picks on the same player (no catches means
+// no yards; a TD and his yards move together). Any other extra same-game leg keeps 90% of the
+// profit it adds. Games multiply together (SGP+).
+const PLAYER = /^player_/;
+const pid = (l) => String(l.selection ?? '').split('|')[0];
+const implies = (a, b) =>
+  a.market !== b.market &&
+  ((a.selection === b.selection && ['h2h', 'spreads'].includes(a.market) && ['h2h', 'spreads'].includes(b.market)) ||
+    (PLAYER.test(a.market) && PLAYER.test(b.market) && pid(a) === pid(b)));
 
 export function parlayDecimal(legs) {
   const groups = {};

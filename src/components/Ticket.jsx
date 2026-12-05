@@ -14,9 +14,9 @@ export const shortEvent = (label, sportKey = '') => {
 const STAMP = { won: 'CASHED', lost: 'LOST', push: 'PUSH', void: 'VOID' };
 
 // "0-6, 2:00 - 2nd" on "Saints @ Bengals" → "Saints 0, Bengals 6 · 2:00 - 2nd"
-export function liveNote(note, eventLabel) {
+export function liveNote(note, eventLabel, sportKey = '') {
   const m = /^(\d+)-(\d+),\s*(.*)$/.exec(note || '');
-  const [away, home] = String(eventLabel || '').split(' @ ').map((t) => t.split(' ').slice(-1)[0]);
+  const [away, home] = String(eventLabel || '').split(' @ ').map((t) => nick(t, sportKey));
   if (!m || !away || !home) return note;
   return `${away} ${m[1]}, ${home} ${m[2]} · ${m[3]}`;
 }
@@ -81,7 +81,7 @@ export default function Ticket({ bet, legs, owner, players, reactions = [], meId
                     </b>
                   )}
                 </span>
-                {l.live && l.live_note && l.status !== 'void' && <span className="leg-live">🔴 Bet live at {liveNote(l.live_note, l.event_label)}</span>}
+                {l.live && l.live_note && l.status !== 'void' && <span className="leg-live">🔴 Bet live at {liveNote(l.live_note, l.event_label, games[l.game_id]?.sport_key)}</span>}
                 {l.void_reason && <span className="leg-void">📉 Line moved: {l.void_reason} before this went in. Leg voided.</span>}
               </span>
               {pro && <span className="leg-odds">{fmtAm(l.american_odds)}</span>}
