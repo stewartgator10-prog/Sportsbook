@@ -199,7 +199,7 @@ export async function findSgoEvent(sb, game) {
   const events = await fetchEventsInWindow(game.sport_key, from, to);
   const { data: slot } = await sb
     .from('bbc_games')
-    .select('id, home_team, away_team, commence_time')
+    .select('id, sport_key, home_team, away_team, commence_time')
     .eq('sport_key', game.sport_key)
     .gte('commence_time', from)
     .lte('commence_time', to);

@@ -45,3 +45,9 @@ test('college: player props are on for college football, with the football prop 
   assert.ok(propTypesFor(NCAAF).some((t) => t.key === 'anytime'));
   assert.ok(!propTypesFor(NCAAF).some((t) => t.key === 'points'));
 });
+
+test('college: the event lookup keeps the sport, so school-name matching applies', () => {
+  const src = fs.readFileSync(new URL('../netlify/lib/sgo.mjs', import.meta.url), 'utf8');
+  const slot = src.slice(src.indexOf('export async function findSgoEvent'), src.indexOf('export async function findSgoEvent') + 900);
+  assert.match(slot, /select\('id, sport_key, home_team/);
+});
