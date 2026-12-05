@@ -1,0 +1,47 @@
+// College football player props: matching the props feed's school names to ours, and parsing.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { matchSgoEvent, parseOuProps, parseTdProps, sameTeam } from '../netlify/lib/sgo.mjs';
+import { PROP_SPORTS, propTypesFor } from '../src/lib/props.js';
+
+const NCAAF = 'americanfootball_ncaaf';
+const event = JSON.parse(fs.readFileSync(new URL('./fixtures/sgo-ncaaf-wake-miami.json', import.meta.url))).data[0];
+const game = { id: 'cfb1', sport_key: NCAAF, home_team: 'Miami Hurricanes', away_team: 'Wake Forest Demon Deacons', commence_time: '2026-12-05T17:00:00Z' };
+
+test('college: school names match across feeds, without false matches', () => {
+  const t = (long, medium) => ({ names: { long, medium } });
+  assert.ok(sameTeam('Miami Hurricanes', t('Miami', 'Miami Hurricanes'), NCAAF));
+  assert.ok(sameTeam('Wake Forest Demon Deacons', t('Wake Forest', 'Wake Forest'), NCAAF));
+  assert.ok(sameTeam('North Texas Mean Green', t('North Texas', 'North Texas'), NCAAF));
+  assert.ok(sameTeam('Buffalo Bulls', t('Buffalo Bulls', 'Buffalo'), NCAAF));
+  assert.ok(sameTeam('UTSA Roadrunners', t('UTSA', 'UTSA'), NCAAF));
+  assert.ok(!sameTeam('Texas Tech Red Raiders', t('Texas', 'Texas'), NCAAF));
+  assert.ok(!sameTeam('Miami (OH) RedHawks', t('Miami', 'Miami Hurricanes'), NCAAF));
+  assert.ok(!sameTeam('Miami Dolphins', t('Miami', 'Miami Hurricanes'), 'americanfootball_nfl')); // pro names stay exact
+});
+
+test('college: the real Wake Forest @ Miami event matches, including when the feed flips home and away', () => {
+  assert.equal(matchSgoEvent([event], game)?.swapped, false);
+  const flipped = { ...game, home_team: game.away_team, away_team: game.home_team };
+  assert.equal(matchSgoEvent([event], flipped)?.swapped, true);
+});
+
+test('college: TD scorers and yardage lines parse, with players on the right team', () => {
+  const td = parseTdProps(event, game);
+  assert.ok(td.anytime.length > 10, `anytime ${td.anytime.length}`);
+  const ou = parseOuProps(event, game);
+  assert.ok(ou.rec_yds.length > 5 && ou.receptions.length > 5 && ou.rush_yds.length > 3);
+  const sides = new Set(td.anytime.map((p) => p.team));
+  assert.ok(sides.has('home') && sides.has('away'));
+  // players listed under the feed's Miami team are on our home side
+  const miami = Object.values(event.players).find((p) => p.teamID === event.teams.home.teamID);
+  const row = td.anytime.find((p) => p.id === miami?.playerID);
+  if (row) assert.equal(row.team, 'home');
+});
+
+test('college: player props are on for college football, with the football prop kinds', () => {
+  assert.ok(PROP_SPORTS.has(NCAAF));
+  assert.ok(propTypesFor(NCAAF).some((t) => t.key === 'anytime'));
+  assert.ok(!propTypesFor(NCAAF).some((t) => t.key === 'points'));
+});

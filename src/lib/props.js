@@ -15,7 +15,7 @@ export const PROP_TYPES = [
 // Which prop kinds a sport has: football (TDs, passing, rushing, receiving) or basketball.
 export const propSport = (sportKey = '') => (String(sportKey).startsWith('basketball') ? 'basketball' : 'football');
 export const propTypesFor = (sportKey) => PROP_TYPES.filter((t) => (t.sport || 'football') === propSport(sportKey));
-export const PROP_SPORTS = new Set(['americanfootball_nfl', 'basketball_nba']);
+export const PROP_SPORTS = new Set(['americanfootball_nfl', 'americanfootball_ncaaf', 'basketball_nba']);
 export const ALL_PROP_KEYS = PROP_TYPES.map((p) => p.key);
 export const propByKey = Object.fromEntries(PROP_TYPES.map((p) => [p.key, p]));
 export const PROP_MARKETS = new Set(PROP_TYPES.map((p) => p.market));

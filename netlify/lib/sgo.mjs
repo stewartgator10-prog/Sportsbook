@@ -3,6 +3,7 @@
 // so callers fetch one game (or one time slot) at a time and cache the event IDs.
 import { sgoKey } from './env.mjs';
 import { norm, personKey } from './espn.mjs';
+import { splitTeam } from '../../src/lib/teams.js';
 
 // Players who won't play: injured reserve, out, suspended, PUP / NFI lists. Questionable and
 // doubtful players keep their lines with a tag.
@@ -78,15 +79,30 @@ export async function fetchEventsInWindow(sportKey, fromIso, toIso) {
 
 const longName = (t) => t?.names?.long || t?.name || '';
 
+// One of our teams ("Miami Hurricanes", from the odds API) vs a Sports Game Odds team. Pro
+// teams use the same full name in both feeds; colleges often come as just the school ("Miami",
+// "North Texas") or with the mascot ("Buffalo Bulls"), so compare the school too.
+export function sameTeam(ours, sgoTeam, sportKey = '') {
+  const names = [sgoTeam?.names?.long, sgoTeam?.names?.medium, sgoTeam?.name].filter(Boolean).map(norm);
+  const full = norm(ours);
+  if (names.includes(full)) return true;
+  if (!String(sportKey).includes('ncaa')) return false;
+  const school = norm(splitTeam(ours, sportKey).main);
+  return !!school && names.includes(school);
+}
+// Is the feed's home team our home team? (It sometimes lists the two the other way round.)
+const sgoHomeIsOursFor = (event, game) =>
+  sameTeam(game.home_team, event.teams?.home, game.sport_key) ? true : !sameTeam(game.away_team, event.teams?.home, game.sport_key);
+
 export function matchSgoEvent(events, game) {
   const t = new Date(game.commence_time).getTime();
   for (const e of events) {
-    const h = norm(longName(e.teams?.home));
-    const a = norm(longName(e.teams?.away));
+    const H = e.teams?.home;
+    const A = e.teams?.away;
     const start = new Date(e.status?.startsAt || 0).getTime();
     if (Math.abs(start - t) > 6 * 3600_000) continue;
-    if (h === norm(game.home_team) && a === norm(game.away_team)) return { event: e, swapped: false };
-    if (h === norm(game.away_team) && a === norm(game.home_team)) return { event: e, swapped: true };
+    if (sameTeam(game.home_team, H, game.sport_key) && sameTeam(game.away_team, A, game.sport_key)) return { event: e, swapped: false };
+    if (sameTeam(game.away_team, H, game.sport_key) && sameTeam(game.home_team, A, game.sport_key)) return { event: e, swapped: true };
   }
   return null;
 }
@@ -121,7 +137,7 @@ const price = (s) => {
 export function parseTdProps(event, game) {
   const players = event.players || {};
   const sgoHomeID = event.teams?.home?.teamID;
-  const sgoHomeIsOurs = norm(longName(event.teams?.home)) === norm(game.home_team);
+  const sgoHomeIsOurs = sgoHomeIsOursFor(event, game);
   const out = { anytime: [], first: [] };
   for (const o of Object.values(event.odds || {})) {
     if (o.periodID !== 'game' || o.sideID !== 'yes' || !o.playerID || !o.bookOddsAvailable) continue;
@@ -149,7 +165,7 @@ export function parseTdProps(event, game) {
 export function parseResult(event, game) {
   const done = !!(event.status?.completed || event.status?.finalized);
   const g = event.results?.game || {};
-  const swapped = norm(longName(event.teams?.home)) !== norm(game.home_team);
+  const swapped = !sgoHomeIsOursFor(event, game);
   const homePts = g.home?.points;
   const awayPts = g.away?.points;
   const playerTds = {};
@@ -214,7 +230,7 @@ export const OU_STATS = {
 export function parseOuProps(event, game) {
   const players = event.players || {};
   const sgoHomeID = event.teams?.home?.teamID;
-  const sgoHomeIsOurs = norm(longName(event.teams?.home)) === norm(game.home_team);
+  const sgoHomeIsOurs = sgoHomeIsOursFor(event, game);
   const odds = event.odds || {};
   const out = Object.fromEntries(Object.values(OU_STATS).map((k) => [k, []]));
   for (const o of Object.values(odds)) {
