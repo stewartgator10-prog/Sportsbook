@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useToast } from './Toasts.jsx';
+import { nick } from '../lib/plain.js';
 
 export const KIND = {
   snap: { icon: '⚡', name: 'Snap call', waiting: 'Waiting for the snap…' },
@@ -9,7 +10,6 @@ export const KIND = {
   stat: { icon: '📊', name: 'Stat line', waiting: 'Settles at the final whistle.' },
   custom: { icon: '⚡', name: 'Quick Call', waiting: 'Waiting on the host to call it…' },
 };
-const nick = (t) => String(t || '').split(' ').slice(-1)[0];
 
 // The fast loop. The most urgent open call takes the bottom of the screen with a
 // countdown; once it closes it shows what it's waiting on, then flashes right or wrong.
@@ -95,7 +95,7 @@ export default function QuickCall({ seat, me, calls, answers, now, frozen, games
               <span className="qc-bar-q">
                 <span className="qc-bar-text">{call.question}</span>
                 <small>
-                  {game ? `${nick(game.away_team)} @ ${nick(game.home_team)}. ` : ''}
+                  {game ? `${nick(game.away_team, game.sport_key)} @ ${nick(game.home_team, game.sport_key)}. ` : ''}
                   {myLabel ? `You: ${myLabel}` : lockedOut ? 'Locked' : 'Tap to answer'}
                   {lockedOut && myLabel ? `. ${kind.waiting}` : ''}
                 </small>
@@ -113,7 +113,7 @@ export default function QuickCall({ seat, me, calls, answers, now, frozen, games
                 {kind.icon} {kind.name}
                 {game && (
                   <small className="qc-game">
-                    {nick(game.away_team)} @ {nick(game.home_team)}
+                    {nick(game.away_team, game.sport_key)} @ {nick(game.home_team, game.sport_key)}
                     {game.live_detail ? `, ${game.live_detail}` : ''}
                   </small>
                 )}

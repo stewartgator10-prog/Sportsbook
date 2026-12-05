@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { decToAm, fmtAm, fmtBucks, parlayDecimal, parlayKind, round2, amToDec } from '../lib/format.js';
-import { plainLeg } from '../lib/plain.js';
+import { decToAm, fmtAm, fmtBucks, hasSamePlayerPair, parlayDecimal, parlayKind, round2, amToDec } from '../lib/format.js';
+import { plainLeg, whole } from '../lib/plain.js';
 import { usePro } from '../hooks/usePro.js';
 
 const CHIPS = [25, 50, 100, 250];
@@ -62,7 +62,10 @@ export default function BetSlip({ legs, bankroll, frozen, onRemove, onClear, onP
         <p className="hint">{effective === 'parlay' ? 'One ticket: every pick has to come true, and it pays a lot more.' : 'Separate picks: each one pays on its own.'}</p>
       )}
       {pro && sameGame && effective === 'parlay' && (
-        <p className="hint">Same-game legs are priced together: linked picks (like a team's moneyline and spread) pay as one.</p>
+        <p className="hint">Same-game legs are priced together: linked picks (a team's moneyline and spread, or two props on the same player) pay as the riskier one.</p>
+      )}
+      {!pro && effective === 'parlay' && hasSamePlayerPair(legs) && (
+        <p className="hint">Two picks on the same player count as one pick on this ticket: it pays like the harder of the two.</p>
       )}
 
       <ul className="slip-legs">
@@ -73,7 +76,7 @@ export default function BetSlip({ legs, bankroll, frozen, onRemove, onClear, onP
                 {l.live && l.type === 'game' && <span className="live-tag">LIVE</span>}
                 {words(l)}
               </span>
-              <span className="leg-event">{pro ? l.event_label : `${l.event_label} · ${fmtAm(l.price)}`}</span>
+              <span className="leg-event">{l.event_label}</span>
             </span>
             {pro && <b>{fmtAm(l.price)}</b>}
             <button type="button" className="icon-btn" onClick={() => onRemove(l.key)} aria-label={`Remove ${l.label}`}>
@@ -100,7 +103,7 @@ export default function BetSlip({ legs, bankroll, frozen, onRemove, onClear, onP
 
       {!pro && amt > 0 && (
         <p className="slip-plain">
-          Put in <b>{Math.round(total)}</b> Bucks → get <b className="pays">{Math.round(toWin)}</b> back if {effective === 'singles' ? 'they all hit' : legs.length > 1 ? 'every pick hits' : 'it happens'}.
+          Put in <b>{whole(total)}</b> Bucks → get <b className="pays">{whole(toWin)}</b> back if {effective === 'singles' ? 'they all hit' : legs.length > 1 ? 'every pick hits' : 'it happens'}.
         </p>
       )}
       {pro && (

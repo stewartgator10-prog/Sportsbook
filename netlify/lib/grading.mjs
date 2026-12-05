@@ -11,7 +11,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { anthropicKey, oddsKey } from './env.mjs';
-import { ESPN_PATHS, etDate, fetchScoreboard, fetchSummary, fetchSummaryJson, firstTouchdownScorer, matchEvent, norm, personKey } from './espn.mjs';
+import { ESPN_PATHS, etDate, fetchScoreboard, fetchSummary, fetchSummaryJson, firstTouchdownScorer, matchEvent, norm, personKey, lastInitial } from './espn.mjs';
 import { ensureEspnId, readLive } from './calls.mjs';
 import { fetchEventById, fetchEventsInWindow, hasSgo, matchSgoEvent, parseResult } from './sgo.mjs';
 
@@ -337,25 +337,69 @@ export const OU_MARKETS = {
   player_threes: { label: '3PT', what: 'threes made', made: true },
 };
 const playerKey = personKey;
+// Exact name first; otherwise last name + first initial, but only if exactly one player fits
+// ("Archibald Manning" on an older bet vs "Arch Manning" in ESPN's box score). The loose match
+// skips defense and special teams, so a missing "Jordan Williams" can't land on LB Justin Williams.
+const NOT_OFFENSE = new Set(['defensive', 'interceptions', 'kicking', 'punting', 'kickReturns', 'puntReturns', 'fumbles']);
+function matchRows(players, name) {
+  const key = playerKey(name);
+  const exact = players.filter((p) => playerKey(p.name) === key);
+  if (exact.length) return { rows: exact };
+  const li = lastInitial(name);
+  const loose = li ? players.filter((p) => !NOT_OFFENSE.has(p.cat) && lastInitial(p.name) === li) : [];
+  const names = new Set(loose.map((p) => playerKey(p.name))).size;
+  return names === 1 ? { rows: loose } : { rows: [], ambiguous: names > 1 };
+}
+const rowsFor = (players, name) => matchRows(players, name).rows;
+
+// Who the play-by-play names: "#22 J.Haynes rush left", "pass incomplete to A.Brown" → {"haynes:j", "brown:a"}.
+// Box scores only list a player under a stat he recorded, so a receiver who played and caught
+// nothing is missing there but usually shows up here (ran, threw, targeted).
+export function playMentions(plays) {
+  const seen = new Set();
+  for (const p of plays || []) {
+    for (const m of String(p.text || '').replace(/\([^)]*\)/g, ' ').matchAll(/\b([A-Z])\.\s?([A-Z][A-Za-z'’-]+(?: (?:[A-Z][A-Za-z'’-]+))?)/g)) {
+      const i = m[1].toLowerCase();
+      // "L.Loftin PENALTY" / "V.Van Dyke": try the whole capture, its first word and its last word
+      for (const last of [m[2], m[2].split(' ')[0], m[2].split(' ').pop()]) seen.add(`${norm(last)}:${i}`);
+    }
+  }
+  return seen;
+}
 
 // "Baker Mayfield Over 203.5 passing yds" → the player's name
 export const nameFromLabel = (label) => String(label || '').split(/ (?:Over|Under) /)[0];
 
-// → { status: 'won' | 'lost' | 'void', value, reason } (void when the player never shows up in the box score)
-// Did this player take part? Out on ESPN's injury report, or nowhere in the box score → no.
+// Did this player take part?
+//   { out: reason }   listed Out / IR / suspended on ESPN's injury report → refund
+//   { played: true }  in the box score, or named in the play-by-play → grade it (no line = 0)
+//   { unknown: reason } no trace anywhere: he sat, or played without touching the ball → ask the host
+export function participation(L, name) {
+  const st = L.injuries?.[playerKey(name)];
+  if (st && /^(out|injured reserve|suspen)/i.test(st)) return { out: `${name} was ${/^suspen/i.test(st) ? 'suspended' : st.toLowerCase()}` };
+  const { rows, ambiguous } = matchRows(L.players, name);
+  if (ambiguous) return { out: `couldn't tell which ${name} it was` };
+  if (rows.length && !rows.every((p) => p.dnp)) return { played: true };
+  if (rows.length) return { out: `${name} didn't play` };
+  // NBA box scores list everyone who dressed (DNPs included), so missing there means inactive.
+  if (String(L.sport || '').startsWith('basketball')) return { out: `${name} was inactive` };
+  const li = lastInitial(name);
+  // "J.Williams" in the plays only counts if no other J. Williams is in the box score.
+  const namesake = L.players.some((p) => lastInitial(p.name) === li);
+  if (li && !namesake && (L.mentions || playMentions(L.plays)).has(li)) return { played: true };
+  return { unknown: `${name} isn't in ESPN's box score or play-by-play` };
+}
+
+// Kept for callers that only need a yes/no: a reason when he clearly didn't play, else null.
 export function didNotPlay(L, name) {
-  const key = playerKey(name);
-  const st = L.injuries?.[key];
-  if (st && /^(out|injured reserve|suspended)/i.test(st)) return `${name} was ${st.toLowerCase()}`;
-  if (!L.players.some((p) => playerKey(p.name) === key)) return `${name} has no stats in the box score`;
-  return null;
+  return participation(L, name).out || null;
 }
 
 export function gradeStat(players, market, name, side, line) {
   const m = OU_MARKETS[market];
-  const key = playerKey(name);
-  const mine = players.filter((p) => playerKey(p.name) === key);
-  if (!mine.length || mine.every((p) => p.dnp)) return { status: 'void', value: null, reason: `${name} didn't play` };
+  const { rows: mine, ambiguous } = matchRows(players, name);
+  if (ambiguous || (mine.length && mine.every((p) => p.dnp))) return { status: 'void', value: null, reason: ambiguous ? `Couldn't tell which ${name}` : `${name} didn't play` };
+  // Not in the box score but on the field (see participation): he finished with 0.
   const row = m.cat ? mine.find((p) => p.cat === m.cat) : mine.find((p) => p.stats?.[m.label] !== undefined);
   const raw = String(row?.stats?.[m.label] ?? '0');
   const value = m.made ? parseInt(raw.split('-')[0], 10) || 0 : parseFloat(raw.replace(/[^\d.-]/g, '')) || 0;
@@ -367,14 +411,14 @@ export function gradeStat(players, market, name, side, line) {
 export async function statPass(sb, result) {
   const { data: legs } = await sb
     .from('bbc_bet_legs')
-    .select('game_id, market, selection, point, label, bbc_games!inner(id, sport_key, espn_event_id, completed, commence_time, home_team, away_team)')
+    .select('game_id, market, selection, point, label, ai_suggestion, bbc_games!inner(id, sport_key, espn_event_id, completed, commence_time, home_team, away_team)')
     .in('market', [...Object.keys(OU_MARKETS), 'player_td', 'player_first_td'])
     .eq('status', 'pending')
     .eq('bbc_games.completed', true)
     .limit(500);
   if (!legs?.length) return;
   const byGame = {};
-  for (const l of legs) (byGame[l.game_id] ||= []).push(l);
+  for (const l of legs) if (!l.ai_suggestion?.ask_host) (byGame[l.game_id] ||= []).push(l);
   for (const [gameId, list] of Object.entries(byGame)) {
     try {
       const g = list[0].bbc_games;
@@ -382,18 +426,29 @@ export async function statPass(sb, result) {
       if (!espnId) continue;
       const L = readLive(await fetchSummaryJson(g.sport_key, espnId));
       if (!L.completed || !L.players.length) continue;
+      L.mentions = playMentions(L.plays);
+      L.sport = g.sport_key;
       const done = new Set();
       for (const l of list) {
         const k = `${l.market}|${l.selection}`;
         if (done.has(k)) continue;
         done.add(k);
         const name = l.market === 'player_td' || l.market === 'player_first_td' ? l.label.replace(/ (anytime|first) TD$/, '') : nameFromLabel(l.label);
-        const dnp = didNotPlay(L, name);
-        if (!OU_MARKETS[l.market] && !dnp) continue; // TD props for players who played: graded from the play-by-play as before
-        const r = dnp ? { status: 'void', reason: `Refunded: ${dnp}` } : gradeStat(L.players, l.market, name, l.selection.split('|')[1], Number(l.point));
+        const who = participation(L, name);
+        if (!OU_MARKETS[l.market] && who.played) continue; // TD props for players who played: graded from the play-by-play as before
+        const side = l.selection.split('|')[1];
+        let r;
+        if (who.out) r = { status: 'void', reason: `Refunded: ${who.out}` };
+        else if (who.played) r = gradeStat(L.players, l.market, name, side, Number(l.point));
+        else {
+          // No trace of him: the host knows if he suited up. Pre-mark "he finished with 0".
+          const zero = OU_MARKETS[l.market] ? gradeStat([], l.market, name, side, Number(l.point)).status : 'lost';
+          r = { status: zero, reason: `${who.unknown}. If he played, he had 0 (${zero}); if he sat out, tap Void to refund.`, host: true };
+        }
         await sb.rpc('bbc_ai_grade_player', {
           p_game: gameId, p_market: l.market, p_selection: l.selection, p_status: r.status,
-          p_suggestion: { outcome: r.status, confidence: 'high', reason: r.reason, source: 'espn', at: new Date().toISOString() }, p_auto: true,
+          p_suggestion: { outcome: r.status, confidence: r.host ? 'medium' : 'high', reason: r.reason, source: 'espn', ask_host: !!r.host, at: new Date().toISOString() },
+          p_auto: !r.host,
         });
         result.stats = (result.stats || 0) + 1;
       }

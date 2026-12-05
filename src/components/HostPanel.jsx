@@ -4,6 +4,7 @@ import { fmtAm } from '../lib/format.js';
 import { onSlate } from '../lib/day.js';
 import { PROP_MARKETS } from '../lib/props.js';
 import { useToast } from './Toasts.jsx';
+import { nick } from '../lib/plain.js';
 import { LENGTHS, fmtLength } from './LengthPicker.jsx';
 import { PROP_TYPES, ALL_PROP_KEYS, PROP_SPORTS, enabledProps, hasGameOverride, propTypesFor } from '../lib/props.js';
 
@@ -27,7 +28,7 @@ function VoidHost({ seat, bets, legs, players, games }) {
   const ask = (what) => window.prompt(`Void ${what}? Add a reason for the feed:`, "Didn't play");
   const short = (id) => {
     const g = games[id];
-    return g ? `${g.away_team.split(' ').slice(-1)[0]} @ ${g.home_team.split(' ').slice(-1)[0]}` : '';
+    return g ? `${nick(g.away_team, g.sport_key)} @ ${nick(g.home_team, g.sport_key)}` : '';
   };
   if (!pending.length) return null;
   return (
@@ -155,7 +156,7 @@ function PlayerPropsHost({ seat, room, games }) {
               <details>
                 <summary>
                   <span>
-                    {g.away_team.split(' ').slice(-1)[0]} @ {g.home_team.split(' ').slice(-1)[0]}
+                    {nick(g.away_team, g.sport_key)} @ {nick(g.home_team, g.sport_key)}
                   </span>
                   <small className={own ? 'custom' : ''}>{own ? `${propTypesFor(g.sport_key).filter((t) => set.has(t.key)).length} of ${propTypesFor(g.sport_key).length} props` : 'Room setting'}</small>
                 </summary>

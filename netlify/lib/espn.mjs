@@ -161,21 +161,51 @@ export function rosterPositions(json) {
 export async function fetchRoster(sportKey, teamId) {
   const cfg = ESPN_PATHS[sportKey];
   if (!cfg || !teamId) return null;
-  const res = await fetch(`${BASE}/${cfg.path}/teams/${teamId}/roster`);
+  // ESPN stops at 100 players unless asked; college rosters run 120+.
+  const res = await fetch(`${BASE}/${cfg.path}/teams/${teamId}/roster?limit=300`);
   if (!res.ok) return null;
   return res.json();
 }
 
 // Player props + rosters + summary → positions on every player line, and a matchup line
 // for the game card: records and (for football) the two starting quarterbacks.
+// "Giovanni Lopez" (odds feed) vs "Gio Lopez" (ESPN): last name + first initial, within one team.
+export const lastInitial = (name) => {
+  const w = String(name || '').replace(/\s+(jr|sr|ii|iii|iv|v)\.?$/i, '').trim().split(/\s+/);
+  return w.length > 1 ? `${norm(w[w.length - 1])}:${norm(w[0])[0]}` : null;
+};
+function rosterIndex(json) {
+  const exact = rosterPositions(json);
+  const loose = {};
+  for (const group of json?.athletes || []) {
+    for (const a of group.items || [group]) {
+      const name = a.fullName || a.displayName;
+      const k = lastInitial(name);
+      const pos = a.position?.abbreviation;
+      if (!k || !pos) continue;
+      loose[k] = loose[k] === undefined ? { pos, name } : null; // two players fit → no guess
+    }
+  }
+  return { exact, loose };
+}
+
+// rosters: [away, home] (either may be missing).
 export function withMatchup(props, summary, rosters = []) {
-  const pos = Object.assign({}, ...rosters.map(rosterPositions));
-  const tag = (p) => (pos[personKey(p.name)] ? { ...p, pos: pos[personKey(p.name)] } : p);
+  const idx = rosters.map((r) => (r ? rosterIndex(r) : null));
+  const exact = Object.assign({}, ...idx.filter(Boolean).map((i) => i.exact));
+  const sideIdx = (team) => (team === 'away' ? idx[0] : team === 'home' ? idx[1] : null);
+  // A loose match also takes ESPN's spelling ("Archibald Manning" → "Arch Manning"), so the bet's
+  // label uses the same name as ESPN's box score and play-by-play when it's graded.
+  const tag = (p) => {
+    if (exact[personKey(p.name)]) return { ...p, pos: exact[personKey(p.name)] };
+    const hit = sideIdx(p.team)?.loose[lastInitial(p.name)];
+    return hit ? { ...p, pos: hit.pos, name: hit.name, feed_name: p.name } : p;
+  };
   const out = { ...props };
   for (const k of ['anytime', 'first']) if (Array.isArray(props[k])) out[k] = props[k].map(tag);
   if (props.ou) out.ou = Object.fromEntries(Object.entries(props.ou).map(([k, list]) => [k, list.map(tag)]));
   const teams = summaryTeams(summary);
-  const qb = (side) => (props.ou?.pass_yds || props.ou?.pass_tds || []).find((p) => p.team === side)?.name || null;
+  const qb = (side) => (out.ou?.pass_yds || out.ou?.pass_tds || []).find((p) => p.team === side)?.name || null;
   if (teams.home || teams.away) {
     out.matchup = {
       away: { record: teams.away?.record || null, qb: qb('away') },

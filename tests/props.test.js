@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseOuProps } from '../netlify/lib/sgo.mjs';
 import { readLive } from '../netlify/lib/calls.mjs';
-import { gradeStat, nameFromLabel } from '../netlify/lib/grading.mjs';
+import { gradeStat, nameFromLabel, participation } from '../netlify/lib/grading.mjs';
 import { enabledProps } from '../src/lib/props.js';
 
 const sgo = JSON.parse(fs.readFileSync(new URL('./fixtures/sgo-nfl-car-tb-ou.json', import.meta.url))).data[0];
@@ -28,8 +28,8 @@ test('grades over/unders from the box score', () => {
   assert.equal(gradeStat(L.players, 'player_rec_yds', 'Luther Burden', 'over', 39.5).status, 'won'); // "Luther Burden III", 44
   // played but never ran it: 0 rushing yards, not a void
   assert.equal(gradeStat(L.players, 'player_rush_yds', 'Rome Odunze', 'over', 2.5).status, 'lost');
-  // not in the box score at all: void
-  assert.equal(gradeStat(L.players, 'player_rec_yds', 'Somebody Else', 'over', 20.5).status, 'void');
+  // not in the box score at all: grading asks participation() first (see below); on its own that's a 0
+  assert.equal(gradeStat(L.players, 'player_rec_yds', 'Somebody Else', 'over', 20.5).status, 'lost');
   assert.match(gradeStat(L.players, 'player_pass_yds', 'Caleb Williams', 'over', 299.5).reason, /345 passing yards/);
 });
 
@@ -64,9 +64,11 @@ test("ESPN's injury report drops players who are out and tags the questionable o
   assert.equal(v.ou.pass_yds.length, 0);
 });
 
-test('props on someone who never played are refunded at grading', () => {
+test('props on someone listed out are refunded; no-trace players go to the host', () => {
   assert.equal(didNotPlay(L, 'Caleb Williams'), null);
-  assert.match(didNotPlay(L, 'Somebody Else'), /no stats/);
+  // no trace in the box score or the plays: not refunded automatically, the host is asked
+  assert.equal(didNotPlay(L, 'Somebody Else'), null);
+  assert.ok(participation(L, 'Somebody Else').unknown);
   assert.match(didNotPlay({ ...L, injuries: { calebwilliams: 'Out' } }, 'Caleb Williams'), /was out/);
 });
 
@@ -98,4 +100,11 @@ test('matchup: real positions from the roster, records and starting QBs from the
   assert.equal(out.anytime[1].pos, 'WR'); // "Jr." on the odds feed, not on the roster
   assert.equal(out.ou.rec_yds[0].pos, 'WR');
   assert.deepEqual(out.matchup, { away: { record: '5-5', qb: 'Bryce Young' }, home: { record: '6-4', qb: 'Baker Mayfield' } });
+});
+
+test('NBA: missing from the box score means inactive; Suspension is a refund', () => {
+  const nba = { players: [{ name: 'Jalen Brunson', stats: { PTS: '30' } }], plays: [], injuries: { mikalbridges: 'Suspension' }, sport: 'basketball_nba' };
+  assert.ok(participation(nba, 'Josh Hart').out);
+  assert.match(participation(nba, 'Mikal Bridges').out, /suspended/);
+  assert.deepEqual(participation(nba, 'Jalen Brunson'), { played: true });
 });

@@ -167,6 +167,9 @@ function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayer
 function matchup(game) {
   return `${nick(game.away_team, game.sport_key)} @ ${nick(game.home_team, game.sport_key)}`;
 }
+// "today" for a noon kickoff, "tonight" for an evening one (local time).
+export const dayOrNight = (game) => (new Date(game.commence_time).getHours() >= 17 ? 'tonight' : 'today');
+
 // "Panthers 5-5 · Buccaneers 6-4 · Young vs Mayfield"
 export function matchupLine(game) {
   const m = game.props?.matchup || {};
@@ -258,7 +261,7 @@ function SimpleCard({ game, selected, onPick, live, now, onGoLive, going, room, 
       )}
       {props && (
         <button type="button" className={`sg-scorers ${playersOpen ? 'on' : ''}`} onClick={onShowPlayers} aria-expanded={playersOpen}>
-          {propSport(game.sport_key) === 'basketball' ? '🏀 Big nights: points, rebounds, 3-pointers' : '🏈 Who scores tonight?'} <span aria-hidden="true">{playersOpen ? '▴' : '▾'}</span>
+          {propSport(game.sport_key) === 'basketball' ? '🏀 Big nights: points, rebounds, 3-pointers' : `🏈 Who scores ${dayOrNight(game)}?`} <span aria-hidden="true">{playersOpen ? '▴' : '▾'}</span>
         </button>
       )}
       {(spreads || totals || propCount > 0) && (

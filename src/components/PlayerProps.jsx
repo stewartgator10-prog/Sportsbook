@@ -65,6 +65,10 @@ export function rolesFrom(props) {
 }
 
 // Plain words for one side of an over/under ("throws 2+ TDs", "56+ yards").
+const POSITION = {
+  QB: 'Quarterback', RB: 'Running back', FB: 'Fullback', WR: 'Wide receiver', TE: 'Tight end', 'WR/TE': 'Receiver',
+  K: 'Kicker', G: 'Guard', F: 'Forward', C: 'Center', PG: 'Point guard', SG: 'Shooting guard', SF: 'Small forward', PF: 'Power forward',
+};
 const UNIT = { receptions: 'catches', points: 'points', rebounds: 'rebounds', assists: 'assists', threes: '3-pointers' };
 function ouWords(type, line, side) {
   const n = Math.floor(line);
@@ -148,11 +152,11 @@ export default function PlayerProps({ game, room, selected, onPick, liveOpen = f
       </span>
     </button>
   );
-  const who = (p) => (
+  const who = (p, showTeam = true) => (
     <span className="pp-name">
       <span className="pp-player">{p.name}</span>
       {p.injury && <em className={`inj inj-${p.injury}`} title={p.injury === 'Q' ? 'Questionable' : 'Doubtful'}>{p.injury === 'Q' ? 'Questionable' : 'Doubtful'}</em>}
-      <small>{[roles[p.id], p.team ? nick(teamName(p.team), game.sport_key) : null].filter(Boolean).join(' · ')}</small>
+      <small>{[pro ? roles[p.id] : POSITION[roles[p.id]] || roles[p.id], showTeam && p.team ? nick(teamName(p.team), game.sport_key) : null].filter(Boolean).join(' · ')}</small>
     </span>
   );
   const byTeam = (rows) => ['away', 'home'].map((t) => [t, rows.filter((r) => (r.team || 'away') === t)]).filter(([, r]) => r.length);
@@ -175,7 +179,7 @@ export default function PlayerProps({ game, room, selected, onPick, liveOpen = f
   return (
     <section id={`pp-${game.id}`} className={`player-props ${pro ? '' : 'simple'}`} aria-label="Player props">
       <header className="pp-head">
-        <h3>{pro ? 'Player props' : propSport(game.sport_key) === 'basketball' ? 'Big nights tonight' : 'Who scores tonight?'}</h3>
+        <h3>{pro ? 'Player props' : propSport(game.sport_key) === 'basketball' ? 'Big nights' : `Who scores ${new Date(game.commence_time).getHours() >= 17 ? 'tonight' : 'today'}?`}</h3>
         {tabs.length > 0 && <input className="pp-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a player or team" aria-label="Find a player" />}
       </header>
       {tabs.length > 1 && (
@@ -197,7 +201,7 @@ export default function PlayerProps({ game, room, selected, onPick, liveOpen = f
             <h4>{nick(teamName(t), game.sport_key)}</h4>
             {rows.map((r) => (
               <div className="pp-card" key={r.id}>
-                {who(r)}
+                {who(r, false)}
                 <div className="pp-picks">
                   {r.anytime && on.has('anytime') && pick(playerLeg(game, 'player_td', r.anytime), 'Scores a TD')}
                   {r.first && on.has('first') && pick(playerLeg(game, 'player_first_td', r.first), 'Scores first')}

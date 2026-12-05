@@ -9,7 +9,7 @@ import { ensureEspnId } from '../lib/calls.mjs';
 import { fetchRoster, fetchSummaryJson, injuryReport, summaryTeams, withMatchup } from '../lib/espn.mjs';
 
 const TTL_MS = 2 * 3600_000;
-const SPORTS = new Set(['americanfootball_nfl', 'basketball_nba']);
+const SPORTS = new Set(['americanfootball_nfl', 'americanfootball_ncaaf', 'basketball_nba']);
 
 async function fromSgo(sb, game) {
   if (!hasSgo()) return null;
@@ -57,7 +57,7 @@ export default async (req) => {
   }
   const { data: game } = await sb.from('bbc_games').select('*').eq('id', gameId).single();
   if (!game) return json({ error: 'Game not found.' }, 404);
-  if (!SPORTS.has(game.sport_key)) return json({ error: 'Player props are NFL and NBA only for now.' }, 400);
+  if (!SPORTS.has(game.sport_key)) return json({ error: 'Player props are NFL, college football and NBA only for now.' }, 400);
 
   // cached props from before over/unders existed (no `ou`), or priced before the current
   // sportsbook ladder, count as stale
@@ -95,11 +95,12 @@ export default async (req) => {
     const espnId = await ensureEspnId(sb, game);
     if (espnId) {
       const summary = await fetchSummaryJson(game.sport_key, espnId);
-      props = vetProps(props, injuryReport(summary));
-      // real positions (WR vs TE) and the matchup line: records + starting QBs
+      // real positions (WR vs TE), ESPN's spelling of names, and the matchup line: records + QBs
       const teams = summaryTeams(summary);
       const rosters = await Promise.all([teams.away?.id, teams.home?.id].map((id) => fetchRoster(game.sport_key, id).catch(() => null)));
-      props = withMatchup(props, summary, rosters.filter(Boolean));
+      props = withMatchup(props, summary, rosters); // [away, home]
+      // then ESPN's injury report, which uses ESPN's names too
+      props = vetProps(props, injuryReport(summary));
     }
   } catch (e) {
     console.error('injury report', game.id, e.message);

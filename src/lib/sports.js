@@ -1,9 +1,9 @@
 // Sports offered on the board. Keys match The Odds API sport keys.
 export const SPORTS = [
   { key: 'americanfootball_nfl', short: 'NFL', title: 'NFL' },
-  { key: 'americanfootball_ncaaf', short: 'NCAAF', title: 'College Football' },
+  { key: 'americanfootball_ncaaf', short: 'College', title: 'College Football' },
   { key: 'basketball_nba', short: 'NBA', title: 'NBA' },
-  { key: 'basketball_ncaab', short: 'NCAAB', title: 'College Basketball' },
+  { key: 'basketball_ncaab', short: 'College hoops', title: 'College Basketball' },
   { key: 'icehockey_nhl', short: 'NHL', title: 'NHL' },
   { key: 'baseball_mlb', short: 'MLB', title: 'MLB' },
   { key: 'soccer_epl', short: 'EPL', title: 'Premier League' },
