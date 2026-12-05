@@ -152,11 +152,11 @@ export default function PlayerProps({ game, room, selected, onPick, liveOpen = f
       </span>
     </button>
   );
-  const who = (p) => (
+  const who = (p, showTeam = true) => (
     <span className="pp-name">
       <span className="pp-player">{p.name}</span>
       {p.injury && <em className={`inj inj-${p.injury}`} title={p.injury === 'Q' ? 'Questionable' : 'Doubtful'}>{p.injury === 'Q' ? 'Questionable' : 'Doubtful'}</em>}
-      <small>{[pro ? roles[p.id] : POSITION[roles[p.id]] || roles[p.id], p.team ? nick(teamName(p.team), game.sport_key) : null].filter(Boolean).join(' · ')}</small>
+      <small>{[pro ? roles[p.id] : POSITION[roles[p.id]] || roles[p.id], showTeam && p.team ? nick(teamName(p.team), game.sport_key) : null].filter(Boolean).join(' · ')}</small>
     </span>
   );
   const byTeam = (rows) => ['away', 'home'].map((t) => [t, rows.filter((r) => (r.team || 'away') === t)]).filter(([, r]) => r.length);
@@ -201,7 +201,7 @@ export default function PlayerProps({ game, room, selected, onPick, liveOpen = f
             <h4>{nick(teamName(t), game.sport_key)}</h4>
             {rows.map((r) => (
               <div className="pp-card" key={r.id}>
-                {who(r)}
+                {who(r, false)}
                 <div className="pp-picks">
                   {r.anytime && on.has('anytime') && pick(playerLeg(game, 'player_td', r.anytime), 'Scores a TD')}
                   {r.first && on.has('first') && pick(playerLeg(game, 'player_first_td', r.first), 'Scores first')}
