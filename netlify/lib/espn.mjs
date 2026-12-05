@@ -168,9 +168,35 @@ export async function fetchRoster(sportKey, teamId) {
 
 // Player props + rosters + summary → positions on every player line, and a matchup line
 // for the game card: records and (for football) the two starting quarterbacks.
+// "Giovanni Lopez" (odds feed) vs "Gio Lopez" (ESPN): last name + first initial, within one team.
+const lastInitial = (name) => {
+  const w = String(name || '').replace(/\s+(jr|sr|ii|iii|iv|v)\.?$/i, '').trim().split(/\s+/);
+  return w.length > 1 ? `${norm(w[w.length - 1])}:${norm(w[0])[0]}` : null;
+};
+function rosterIndex(json) {
+  const exact = rosterPositions(json);
+  const loose = {};
+  for (const group of json?.athletes || []) {
+    for (const a of group.items || [group]) {
+      const k = lastInitial(a.fullName || a.displayName);
+      const pos = a.position?.abbreviation;
+      if (!k || !pos) continue;
+      loose[k] = loose[k] === undefined ? pos : loose[k] === pos ? pos : null; // ambiguous → no guess
+    }
+  }
+  return { exact, loose };
+}
+
+// rosters: [away, home] (either may be missing).
 export function withMatchup(props, summary, rosters = []) {
-  const pos = Object.assign({}, ...rosters.map(rosterPositions));
-  const tag = (p) => (pos[personKey(p.name)] ? { ...p, pos: pos[personKey(p.name)] } : p);
+  const idx = rosters.map((r) => (r ? rosterIndex(r) : null));
+  const exact = Object.assign({}, ...idx.filter(Boolean).map((i) => i.exact));
+  const sideIdx = (team) => (team === 'away' ? idx[0] : team === 'home' ? idx[1] : null);
+  const find = (p) => exact[personKey(p.name)] || sideIdx(p.team)?.loose[lastInitial(p.name)] || null;
+  const tag = (p) => {
+    const pos = find(p);
+    return pos ? { ...p, pos } : p;
+  };
   const out = { ...props };
   for (const k of ['anytime', 'first']) if (Array.isArray(props[k])) out[k] = props[k].map(tag);
   if (props.ou) out.ou = Object.fromEntries(Object.entries(props.ou).map(([k, list]) => [k, list.map(tag)]));

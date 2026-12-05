@@ -99,7 +99,7 @@ export default async (req) => {
       // real positions (WR vs TE) and the matchup line: records + starting QBs
       const teams = summaryTeams(summary);
       const rosters = await Promise.all([teams.away?.id, teams.home?.id].map((id) => fetchRoster(game.sport_key, id).catch(() => null)));
-      props = withMatchup(props, summary, rosters.filter(Boolean));
+      props = withMatchup(props, summary, rosters); // [away, home]
     }
   } catch (e) {
     console.error('injury report', game.id, e.message);

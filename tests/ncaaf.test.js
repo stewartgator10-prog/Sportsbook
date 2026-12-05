@@ -51,3 +51,16 @@ test('college: the event lookup keeps the sport, so school-name matching applies
   const slot = src.slice(src.indexOf('export async function findSgoEvent'), src.indexOf('export async function findSgoEvent') + 900);
   assert.match(slot, /select\('id, sport_key, home_team/);
 });
+
+test('college: positions match on last name + first initial within the team ("Giovanni" vs "Gio")', async () => {
+  const { withMatchup } = await import('../netlify/lib/espn.mjs');
+  const away = { athletes: [{ position: 'offense', items: [{ fullName: 'Gio Lopez', position: { abbreviation: 'QB' } }, { fullName: 'Deuce Lawrence', position: { abbreviation: 'RB' } }] }] };
+  const home = { athletes: [{ position: 'offense', items: [{ fullName: 'Mark Fletcher Jr.', position: { abbreviation: 'RB' } }, { fullName: 'Jake Lopez', position: { abbreviation: 'TE' } }] }] };
+  const props = { anytime: [
+    { id: 1, name: 'Giovanni Lopez', team: 'away', price: 200 },
+    { id: 2, name: 'Mark Fletcher', team: 'home', price: -185 },
+    { id: 3, name: 'Gary Lopez', team: 'home', price: 900 }, // home has a J. Lopez, not a G. Lopez
+  ], first: [] };
+  const out = withMatchup(props, {}, [away, home]);
+  assert.deepEqual(out.anytime.map((p) => p.pos || null), ['QB', 'RB', null]);
+});
