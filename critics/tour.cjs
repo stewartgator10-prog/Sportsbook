@@ -32,9 +32,9 @@ async function step(label, fn) {
   const phone = await browser.newContext({ ...devices['iPhone 13'], ...US });
   // Netlify deploy previews float a review toolbar over the page; it isn't part of the app.
   const hideNetlifyBar = () => {
-    const css = document.createElement('style');
-    css.textContent = '[data-netlify-deploy-id]{display:none!important}';
-    document.documentElement.appendChild(css);
+    const zap = () => document.querySelectorAll('[data-netlify-deploy-id]').forEach((n) => n.remove());
+    new MutationObserver(zap).observe(document, { childList: true, subtree: true });
+    zap();
   };
   await phone.addInitScript(hideNetlifyBar);
   const page = await phone.newPage();
