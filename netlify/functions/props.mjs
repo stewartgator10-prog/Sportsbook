@@ -9,6 +9,18 @@ import { ensureEspnId } from '../lib/calls.mjs';
 import { fetchRoster, fetchSummaryJson, injuryReport, summaryTeams, withMatchup } from '../lib/espn.mjs';
 
 const TTL_MS = 2 * 3600_000;
+// When both feeds fail, don't ask again on every board load: a feed that's out of quota is
+// left alone for 30 minutes, "nothing posted yet" for 10.
+const PAUSE_MS = { quota: 30 * 60_000, none: 10 * 60_000 };
+const QUOTA = /\b(429|401|402)\b|rate limit|quota|OUT_OF_USAGE/i;
+export const OFF_MESSAGE = {
+  quota: 'Player picks are taking the day off. Pick who wins, by how much, or the total instead.',
+  none: 'No player picks posted for this game yet. Check back closer to kickoff.',
+};
+export function propsPaused(props, now = Date.now()) {
+  const off = props?.unavailable;
+  return !!off && now - new Date(off.at).getTime() < (PAUSE_MS[off.kind] || 0);
+}
 const SPORTS = new Set(['americanfootball_nfl', 'americanfootball_ncaaf', 'basketball_nba']);
 
 async function fromSgo(sb, game) {
@@ -64,6 +76,10 @@ export default async (req) => {
   const fresh =
     game.props?.updated_at && game.props.ou && game.props.ladder === LADDER_VERSION && Date.now() - new Date(game.props.updated_at).getTime() < TTL_MS;
   if (fresh || new Date(game.commence_time).getTime() <= Date.now()) return json({ ok: true, cached: true, props: game.props });
+  if (propsPaused(game.props)) {
+    const kind = game.props.unavailable.kind;
+    return json({ ok: false, unavailable: kind, props: game.props, error: OFF_MESSAGE[kind] });
+  }
 
   // Only one phone fetches at a time; the others get the cached result a moment later.
   const cutoff = new Date(Date.now() - 45_000).toISOString();
@@ -89,7 +105,13 @@ export default async (req) => {
       errors.push(e.message);
     }
   }
-  if (!props) return json({ ok: false, props: game.props, error: 'No player props are posted for this game yet.', detail: errors });
+  if (!props) {
+    const kind = errors.some((e) => QUOTA.test(e)) ? 'quota' : 'none';
+    const marked = { ...(game.props || {}), unavailable: { kind, at: new Date().toISOString() } };
+    await sb.from('bbc_games').update({ props: marked }).eq('id', game.id);
+    return json({ ok: false, unavailable: kind, props: marked, error: OFF_MESSAGE[kind], detail: errors });
+  }
+  delete props.unavailable;
   // Drop players ESPN's game-day injury report has out; tag questionable / doubtful ones.
   try {
     const espnId = await ensureEspnId(sb, game);

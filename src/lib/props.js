@@ -27,3 +27,13 @@ export function enabledProps(room, gameId) {
   return new Set(list);
 }
 export const hasGameOverride = (room, gameId) => !!room?.prop_markets?.games?.[gameId];
+
+// The server marks a game's props "unavailable" when both feeds fail; when a feed is out of quota
+// (and there's nothing cached to show) the board hides the player-picks button for a while.
+export function propsOff(game, now = Date.now()) {
+  const off = game?.props?.unavailable;
+  if (off?.kind !== 'quota' || now - new Date(off.at).getTime() > 30 * 60_000) return false;
+  const p = game.props;
+  const lines = (p.anytime?.length || 0) + (p.first?.length || 0) + Object.values(p.ou || {}).reduce((n, l) => n + (l?.length || 0), 0);
+  return lines === 0;
+}
