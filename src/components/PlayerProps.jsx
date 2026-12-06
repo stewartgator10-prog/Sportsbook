@@ -193,7 +193,7 @@ export default function PlayerProps({ game, room, selected, onPick, liveOpen = f
       )}
       {loading && !tabs.length && <p className="muted">Loading player props…</p>}
       {error && !tabs.length && <p className="muted">{error}</p>}
-      {!loading && !error && !tabs.length && <p className="muted">No lines posted yet for the props the host picked.</p>}
+      {!loading && !error && !tabs.length && <p className="muted">No player picks for this game yet. Pick who wins, by how much, or the total instead.</p>}
 
       {!pro && active === 'td' &&
         byTeam(tdRows.slice(0, 40)).map(([t, rows]) => (
