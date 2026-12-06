@@ -21,3 +21,15 @@
 - Example: Dolphins @ Broncos was +880/−1520 (last night) and is now +1040/−2000 (DraftKings now). Every price matches ESPN's DraftKings line.
 
 The tour is in critics/shots/espn-backup. The board in the tour shows the refreshed lines.
+
+## Round 2 changes (after Gambler 6 / Fan 7 / Casual 7)
+
+- **Player-pick buttons:** when both prop feeds are out of credits, "Who scores today?" and "Big nights" are hidden. If someone opens a game's picks anyway, it says "Player picks are taking the day off. Pick who wins, by how much, or the total instead." (Fan major, Casual minor.)
+- **Soccer:** the ESPN moneyline is only posted with its draw price, so it's three-way (home, draw, away). With no draw price there's no moneyline at all.
+- **Stale lines can't be bet:** a game whose pregame lines are over 3 hours old shows "⏸ Lines updating" and its picks are locked. The server enforces the same rule.
+- **Go live is hidden while a sport is on the backup.** ESPN has no in-game lines, so there's no button that fails.
+- **No deletes:** an ESPN-made game is never deleted when The Odds API comes back. It keeps its id, so a bet placed a moment earlier is safe. It takes The Odds API's lines and remembers its id for live lines, props and grading.
+- **Home/away flipped** (neutral sites): still matched, with each price on the right team.
+- **Kickoff times** follow ESPN's when they differ.
+- **Current prices only:** an opening number is never used.
+- **Refresh:** every 5 minutes while on the backup.
