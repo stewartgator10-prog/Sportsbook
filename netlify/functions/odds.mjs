@@ -15,7 +15,11 @@ export default async (req) => {
   const sports = validSports(body.sports).slice(0, 9);
   if (!sports.length) return json({ error: 'Pick at least one sport.' }, 400);
   try {
-    return json({ ok: true, demo: !process.env.ODDS_API_KEY, result: await syncOdds(sb, sports) });
+    const result = await syncOdds(sb, sports);
+    // sports whose lines come from the ESPN backup right now: pregame only, no live betting
+    const { data: rows } = await sb.from('bbc_sport_sync').select('sport_key, last_error').in('sport_key', sports);
+    const backup = (rows || []).filter((r) => r.last_error).map((r) => r.sport_key);
+    return json({ ok: true, demo: !process.env.ODDS_API_KEY, backup, result });
   } catch (err) {
     console.error(err);
     return json({ error: 'Could not refresh the board.' }, 500);

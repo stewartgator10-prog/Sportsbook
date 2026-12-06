@@ -108,3 +108,25 @@ test('NBA: missing from the box score means inactive; Suspension is a refund', (
   assert.match(participation(nba, 'Mikal Bridges').out, /suspended/);
   assert.deepEqual(participation(nba, 'Jalen Brunson'), { played: true });
 });
+
+test('props feeds out of quota: the server pauses retries and the board hides the button', async () => {
+  const { propsOff } = await import('../src/lib/props.js');
+  const { propsPaused, OFF_MESSAGE } = await import('../netlify/functions/props.mjs');
+  const now = Date.parse('2026-12-06T18:30:00Z');
+  const at = (min) => new Date(now - min * 60_000).toISOString();
+  const quota = { props: { unavailable: { kind: 'quota', at: at(5) } } };
+  assert.equal(propsOff(quota, now), true);
+  assert.equal(propsPaused(quota.props, now), true);
+  // after 30 minutes the server tries again; the button stays hidden until a feed has lines
+  assert.equal(propsOff({ props: { unavailable: { kind: 'quota', at: at(31) } } }, now), true);
+  assert.equal(propsPaused({ unavailable: { kind: 'quota', at: at(31) } }, now), false);
+  // a mark nobody re-checked for 6 hours is ignored
+  assert.equal(propsOff({ props: { unavailable: { kind: 'quota', at: at(361) } } }, now), false);
+  // "nothing posted yet": keep the button (lines may come), but don't re-ask for 10 minutes
+  assert.equal(propsOff({ props: { unavailable: { kind: 'none', at: at(5) } } }, now), false);
+  assert.equal(propsPaused({ unavailable: { kind: 'none', at: at(5) } }, now), true);
+  assert.equal(propsPaused({ unavailable: { kind: 'none', at: at(11) } }, now), false);
+  // cached lines from earlier still show
+  assert.equal(propsOff({ props: { unavailable: { kind: 'quota', at: at(5) }, anytime: [{ id: 1 }] } }, now), false);
+  assert.match(OFF_MESSAGE.quota, /taking the day off/);
+});

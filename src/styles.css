@@ -1283,6 +1283,7 @@ body.pip-body { margin: 0; height: 100vh; overflow: hidden; background: var(--gr
 .sg-head { margin-bottom: 6px; }
 .sg-when { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 0.85rem; font-weight: 600; }
 .sg-tag { background: var(--hot); color: #fff; border: 2px solid var(--ink); border-radius: 8px; padding: 0 7px; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.03em; }
+.stale-tag { background: var(--card-2, #3a2e6e); color: var(--gold, #ffd34d); }
 .sg-title { font-family: var(--display); font-weight: 400; font-size: 1.45rem; margin: 4px 0 0; line-height: 1.15; }
 .sg-title b { color: var(--gold); font-weight: 400; }
 .sg-q { margin: 10px 0 6px; font-weight: 800; font-size: 0.95rem; }

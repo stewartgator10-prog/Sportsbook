@@ -13,6 +13,7 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { anthropicKey, oddsKey } from './env.mjs';
 import { ESPN_PATHS, etDate, fetchScoreboard, fetchSummary, fetchSummaryJson, firstTouchdownScorer, matchEvent, norm, personKey, lastInitial } from './espn.mjs';
 import { ensureEspnId, readLive } from './calls.mjs';
+import { oddsApiId, ourNames } from './espn-odds.mjs';
 import { fetchEventById, fetchEventsInWindow, hasSgo, matchSgoEvent, parseResult } from './sgo.mjs';
 
 // Typical game length (minutes) before it's worth checking the paid sources for a final.
@@ -130,7 +131,7 @@ async function oddsApiPass(sb, games, result) {
   const key = oddsKey();
   if (!key) return;
   const bySport = {};
-  for (const g of games) if (!g.completed && !g.is_demo && nearEnd(g) && Date.now() - new Date(g.commence_time).getTime() > (EXPECTED_MINUTES[g.sport_key] + 15) * MIN) (bySport[g.sport_key] ||= []).push(g);
+  for (const g of games) if (!g.completed && !g.is_demo && oddsApiId(g) && nearEnd(g) && Date.now() - new Date(g.commence_time).getTime() > (EXPECTED_MINUTES[g.sport_key] + 15) * MIN) (bySport[g.sport_key] ||= []).push(g);
   for (const [sport, list] of Object.entries(bySport)) {
     try {
       let finished = list;
@@ -140,7 +141,7 @@ async function oddsApiPass(sb, games, result) {
         const live = await res.json();
         result.credits += 1;
         const liveIds = new Set(live.filter((e) => !e.completed).map((e) => e.id));
-        finished = list.filter((g) => !liveIds.has(g.id));
+        finished = list.filter((g) => !liveIds.has(oddsApiId(g)));
       } else continue;
       if (!finished.length || !(await claimSport(sb, sport, 'odds_final_checked_at', 10))) continue;
       const res = await fetch(`https://api.the-odds-api.com/v4/sports/${sport}/scores?apiKey=${key}&daysFrom=1&dateFormat=iso`);
@@ -148,9 +149,11 @@ async function oddsApiPass(sb, games, result) {
       const done = await res.json();
       result.credits += 2;
       for (const g of finished) {
-        const ev = done.find((e) => e.id === g.id);
+        const ev = done.find((e) => e.id === oddsApiId(g));
         if (!ev?.completed || !ev.scores) continue;
-        const score = (team) => parseInt(ev.scores.find((s) => s.name === team)?.score, 10);
+        // an ESPN-made game keeps ESPN's names ("LA Clippers"): match The Odds API's to ours
+        const to = ourNames(ev.home_team, ev.away_team, g.home_team, g.away_team);
+        const score = (team) => parseInt(ev.scores.find((s) => to(s.name) === team)?.score, 10);
         await saveScore(sb, g, { home: score(g.home_team), away: score(g.away_team), completed: true, source: 'odds_api' });
         result.finals.push(`${g.away_team} @ ${g.home_team} (odds api)`);
       }
