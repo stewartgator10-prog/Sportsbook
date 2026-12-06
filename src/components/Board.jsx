@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { fmtAm, fmtKickoff, fmtPoint } from '../lib/format.js';
+import { fmtAm, fmtKickoff, fmtPoint, linesStale } from '../lib/format.js';
 import { getsBack, nick, plainLeg } from '../lib/plain.js';
 import { usePro } from '../hooks/usePro.js';
 import Explainer from './Explainer.jsx';
@@ -87,11 +87,12 @@ function LiveStrip({ game, live, now, onGoLive, going }) {
   );
 }
 
-function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayers, playersOpen, live, now, onGoLive, going, room }) {
+function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayers, playersOpen, live, now, onGoLive, going, room, noLive = false }) {
   const started = new Date(game.commence_time).getTime() <= now;
-  const liveSport = LIVE_SPORTS.has(game.sport_key) && !game.is_demo;
+  const liveSport = LIVE_SPORTS.has(game.sport_key) && !game.is_demo && !noLive;
   const liveOpen = started && !!live?.open;
-  const locked = started && !liveOpen;
+  const stale = !started && linesStale(game, now);
+  const locked = (started && !liveOpen) || stale;
   const o = game.odds || {};
   const find = (m, name) => o[m]?.find((x) => x.name === name);
   const rows = [game.away_team, game.home_team];
@@ -110,6 +111,7 @@ function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayer
             : fmtKickoff(game.commence_time)}
         </span>
         {game.is_demo && <span className="demo-tag">Demo line</span>}
+        {stale && <span className="demo-tag stale-tag">⏸ Lines updating</span>}
         {propCount > 0 && (
           <button type="button" className="link" onClick={onShowProps}>
             {propCount} prop{propCount === 1 ? '' : 's'}
@@ -211,7 +213,7 @@ function PickButton({ game, market, outcome, selected, onPick, locked, big = fal
   );
 }
 
-function SimpleCard({ game, selected, onPick, live, now, onGoLive, going, room, playersOpen, onShowPlayers, propCount, onShowProps }) {
+function SimpleCard({ game, selected, onPick, live, now, onGoLive, going, room, playersOpen, onShowPlayers, propCount, onShowProps, noLive = false }) {
   const [more, setMore] = useState(false);
   useEffect(() => {
     if (!PROP_SPORTS.has(game.sport_key) || game.is_demo || game.props?.matchup || asked.has(game.id)) return;
@@ -220,9 +222,10 @@ function SimpleCard({ game, selected, onPick, live, now, onGoLive, going, room, 
     api.loadProps(game.id).catch(() => {});
   }, [game.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const started = new Date(game.commence_time).getTime() <= now;
-  const liveSport = LIVE_SPORTS.has(game.sport_key) && !game.is_demo;
+  const liveSport = LIVE_SPORTS.has(game.sport_key) && !game.is_demo && !noLive;
   const liveOpen = started && !!live?.open;
-  const locked = started && !liveOpen;
+  const stale = !started && linesStale(game, now);
+  const locked = (started && !liveOpen) || stale;
   const o = game.odds || {};
   const find = (m, name) => o[m]?.find((x) => x.name === name);
   const hasScore = game.home_score !== null && game.home_score !== undefined;
@@ -236,6 +239,7 @@ function SimpleCard({ game, selected, onPick, live, now, onGoLive, going, room, 
         <span className="sg-when">
           {started ? (game.completed ? 'Final' : liveSport ? '🔴 Live now' : `🔴 Live${game.live_detail ? `: ${game.live_detail}` : ''} · picks closed`) : fmtKickoff(game.commence_time)}
           {tag && <span className="sg-tag">{tag}</span>}
+          {stale && <span className="sg-tag stale-tag">⏸ Picks paused while the odds update</span>}
         </span>
         <h3 className="sg-title">
           {hasScore ? (
@@ -345,7 +349,7 @@ export function PropCard({ market, game, selected, onPick, now }) {
   );
 }
 
-export default function Board({ sports, games, markets, selected, onPick, demo, syncing, now, live = {}, onGoLive, going, room = null }) {
+export default function Board({ sports, games, markets, selected, onPick, demo, backup = [], syncing, now, live = {}, onGoLive, going, room = null }) {
   const [sport, setSport] = useState('all');
   const [showProps, setShowProps] = useState(null);
   const [showPlayers, setShowPlayers] = useState(null);
@@ -449,6 +453,7 @@ export default function Board({ sports, games, markets, selected, onPick, demo, 
               onGoLive={onGoLive}
               going={going}
               room={room}
+              noLive={backup.includes(g.sport_key)}
             />
           ) : (
           <GameCard
@@ -464,6 +469,7 @@ export default function Board({ sports, games, markets, selected, onPick, demo, 
             onGoLive={onGoLive}
             going={going}
             room={room}
+            noLive={backup.includes(g.sport_key)}
           />
           )}
           {showPlayers === g.id && <PlayerProps game={g} room={room} selected={selected} onPick={onPick} liveOpen={!!live[g.id]?.open?.props_live} />}

@@ -6,6 +6,7 @@ import { api } from '../lib/api.js';
 export function useGames(sports, ticketGameIds = []) {
   const [games, setGames] = useState({});
   const [demo, setDemo] = useState(false);
+  const [backup, setBackup] = useState([]); // sports on the ESPN backup: pregame lines only
   const [syncing, setSyncing] = useState(false);
   const sportsKey = [...(sports || [])].sort().join(',');
   const idsKey = [...new Set(ticketGameIds)].sort().join(',');
@@ -40,7 +41,10 @@ export function useGames(sports, ticketGameIds = []) {
     setSyncing(true);
     try {
       const res = await api.syncOdds(list);
-      if (res) setDemo(!!res.demo);
+      if (res) {
+        setDemo(!!res.demo);
+        setBackup(res.backup || []);
+      }
     } catch {
       /* offline or running without functions: show whatever is cached */
     } finally {
@@ -72,5 +76,5 @@ export function useGames(sports, ticketGameIds = []) {
     return () => supabase.removeChannel(ch);
   }, [sportsKey]);
 
-  return { games, demo, syncing, refresh: sync, reload: load };
+  return { games, demo, backup, syncing, refresh: sync, reload: load };
 }

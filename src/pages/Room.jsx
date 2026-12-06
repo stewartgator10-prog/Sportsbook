@@ -135,7 +135,7 @@ export default function Room() {
     () => [...Object.values(r.legs).map((l) => l.game_id), ...Object.values(r.calls).map((c) => c.game_id)].filter(Boolean),
     [r.legs, r.calls],
   );
-  const { games, demo, syncing } = useGames(r.room?.sports, ticketGameIds);
+  const { games, demo, backup, syncing } = useGames(r.room?.sports, ticketGameIds);
 
   // Nudge settlement while bets ride on games that should be finishing.
   useEffect(() => {
@@ -533,6 +533,7 @@ export default function Room() {
                 selected={selected}
                 onPick={closed || clockOut ? () => {} : onPick}
                 demo={demo}
+                backup={backup}
                 syncing={syncing}
                 now={now}
                 live={liveByGame}

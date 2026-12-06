@@ -1,7 +1,7 @@
 // POST /api/props { gameId } → player TD props (Anytime TD, First TD) for one NFL game.
 // Loaded the first time someone opens the game, then cached on the game for 2 hours.
 // Source: Sports Game Odds (1 game per request), falling back to The Odds API (~2 credits).
-import { adminClient, json } from '../lib/server.mjs';
+import { adminClient, json, oddsApiId } from '../lib/server.mjs';
 import { oddsKey } from '../lib/env.mjs';
 import { norm } from '../lib/espn.mjs';
 import { LADDER_VERSION, findSgoEvent, hasSgo, parseOuProps, parseTdProps, vetProps } from '../lib/sgo.mjs';
@@ -34,8 +34,8 @@ async function fromSgo(sb, game) {
 
 async function fromOddsApi(game) {
   const key = oddsKey();
-  if (!key || game.is_demo) return null;
-  const url = `https://api.the-odds-api.com/v4/sports/${game.sport_key}/events/${game.id}/odds?apiKey=${key}&regions=us&markets=player_anytime_td,player_1st_td&oddsFormat=american`;
+  if (!key || game.is_demo || !oddsApiId(game)) return null;
+  const url = `https://api.the-odds-api.com/v4/sports/${game.sport_key}/events/${oddsApiId(game)}/odds?apiKey=${key}&regions=us&markets=player_anytime_td,player_1st_td&oddsFormat=american`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Odds API props ${res.status}`);
   const ev = await res.json();

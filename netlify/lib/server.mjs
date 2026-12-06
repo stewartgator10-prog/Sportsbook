@@ -4,6 +4,7 @@ import { SPORT_KEYS, sportByKey } from '../../src/lib/sports.js';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from '../../src/config.js';
 import { env, oddsKey } from './env.mjs';
 import { reconcileEspnGames, syncEspnOdds } from './espn-odds.mjs';
+export { oddsApiId } from './espn-odds.mjs';
 
 const ODDS_API = 'https://api.the-odds-api.com/v4';
 const PREFERRED_BOOKS = ['draftkings', 'fanduel', 'betmgm', 'williamhill_us', 'betrivers', 'espnbet'];
@@ -103,11 +104,12 @@ export async function syncOdds(sb, sports) {
   const apiKey = oddsKey();
   const ttl = Number(env('ODDS_TTL_MINUTES') || 60);
   const result = {};
-  // While ESPN is standing in (The Odds API failed last time), refresh more often: it's free.
+  // While ESPN is standing in (The Odds API failed last time), refresh every 5 minutes: it's free,
+  // and placement checks the stored price, so a fresher number leaves less room to bet a stale one.
   const { data: syncRows } = await sb.from('bbc_sport_sync').select('sport_key, last_error');
   const onBackup = new Set((syncRows || []).filter((r) => r.last_error).map((r) => r.sport_key));
   for (const sport of validSports(sports)) {
-    if (!(await claim(sb, sport, 'odds_synced_at', onBackup.has(sport) ? Math.min(ttl, 15) : ttl))) {
+    if (!(await claim(sb, sport, 'odds_synced_at', onBackup.has(sport) ? Math.min(ttl, 5) : ttl))) {
       result[sport] = 'cached';
       continue;
     }

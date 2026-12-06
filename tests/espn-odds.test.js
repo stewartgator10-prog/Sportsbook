@@ -103,7 +103,7 @@ test('backup sync: updates our games and adds ones The Odds API never created', 
   assert.match(add[0].id, /^espn-\d+$/);
 });
 
-test('when The Odds API is back, ESPN stand-ins hand over or keep their bets', async () => {
+test('when The Odds API is back, ESPN-made games keep their row and remember its id', async () => {
   const soon = new Date(Date.now() + 3 * 3600_000).toISOString();
   const later = new Date(Date.now() + 5 * 3600_000).toISOString();
   const db = fakeDb({
@@ -111,20 +111,62 @@ test('when The Odds API is back, ESPN stand-ins hand over or keep their bets', a
       { id: 'espn-1', sport_key: 'basketball_nba', home_team: 'Minnesota Timberwolves', away_team: 'LA Clippers', commence_time: soon },
       { id: 'espn-2', sport_key: 'basketball_nba', home_team: 'Denver Nuggets', away_team: 'Sacramento Kings', commence_time: later },
     ],
-    bbc_bet_legs: [{ id: 'leg', game_id: 'espn-1' }],
   });
   const rows = [
     { id: 'oa1', home_team: 'Minnesota Timberwolves', away_team: 'Los Angeles Clippers', commence_time: soon, odds: { h2h: [{ name: 'Los Angeles Clippers', price: 150 }, { name: 'Minnesota Timberwolves', price: -170 }] } },
-    { id: 'oa2', home_team: 'Denver Nuggets', away_team: 'Sacramento Kings', commence_time: later, odds: {} },
+    // listed the other way round by The Odds API (neutral site)
+    { id: 'oa2', home_team: 'Sacramento Kings', away_team: 'Denver Nuggets', commence_time: later, odds: { spreads: [{ name: 'Sacramento Kings', point: 9.5, price: -110 }, { name: 'Denver Nuggets', point: -9.5, price: -110 }] } },
     { id: 'oa3', home_team: 'Boston Celtics', away_team: 'Detroit Pistons', commence_time: later, odds: {} },
   ];
   const out = await reconcileEspnGames(db, 'basketball_nba', rows);
-  // bets on it: keep the ESPN row and its names, take the new lines
-  assert.equal(out[0].id, 'espn-1');
+  assert.deepEqual(out.map((r) => [r.id, r.odds_api_id]), [['espn-1', 'oa1'], ['espn-2', 'oa2'], ['oa3', undefined]]);
   assert.equal(out[0].away_team, 'LA Clippers');
   assert.equal(out[0].odds.h2h[0].name, 'LA Clippers');
-  // nobody used it: dropped, The Odds API row takes over
-  assert.equal(out[1].id, 'oa2');
-  assert.deepEqual(db.writes.find((w) => w.op === 'delete').ids, ['espn-2']);
-  assert.equal(out[2].id, 'oa3');
+  assert.deepEqual([out[1].home_team, out[1].away_team], ['Denver Nuggets', 'Sacramento Kings']);
+  assert.deepEqual(out[1].odds.spreads.map((o) => o.name), ['Sacramento Kings', 'Denver Nuggets']);
+  // nothing is deleted (a bet placed a moment earlier keeps its game)
+  assert.ok(!db.writes.some((w) => w.op === 'delete'));
+  const { oddsApiId } = await import('../netlify/lib/espn-odds.mjs');
+  assert.equal(oddsApiId({ id: 'espn-9' }), null);
+  assert.equal(oddsApiId({ id: 'espn-9', odds_api_id: 'oa9' }), 'oa9');
+  assert.equal(oddsApiId({ id: 'abc' }), 'abc');
+});
+
+test('soccer: the moneyline only comes with its draw price', () => {
+  const comp = (draw) => ({ odds: [{ provider: { name: 'DraftKings' }, moneyline: { home: { close: { odds: '+180' } }, away: { close: { odds: '+140' } }, ...(draw ? { draw: { close: { odds: draw } } } : {}) } }] });
+  const three = oddsFromCompetition(comp('+250'), 'Fulham', 'Brentford', { threeWay: true });
+  assert.deepEqual(three.odds.h2h, [{ name: 'Brentford', price: 140 }, { name: 'Fulham', price: 180 }, { name: 'Draw', price: 250 }]);
+  // no draw price: no moneyline at all (a two-way soccer moneyline can't lose both ways)
+  assert.equal(oddsFromCompetition(comp(null), 'Fulham', 'Brentford', { threeWay: true }), null);
+});
+
+test('only current prices: an opening number is never used', () => {
+  const comp = { odds: [{ provider: { name: 'DraftKings' }, moneyline: { home: { open: { odds: '-500' } }, away: { open: { odds: '+380' } } } }] };
+  assert.equal(oddsFromCompetition(comp, 'Denver Broncos', 'Miami Dolphins'), null);
+});
+
+test('home and away listed the other way round still match, with prices on the right teams', async (t) => {
+  const g = { home_team: 'Miami Dolphins', away_team: 'Denver Broncos', commence_time: '2026-12-06T21:05:00Z' };
+  const e = findEspnGame(events, g);
+  assert.equal(e?.flipped, true);
+  const realFetch = globalThis.fetch;
+  t.after(() => (globalThis.fetch = realFetch));
+  globalThis.fetch = async () => ({ ok: true, json: async () => board });
+  const db = fakeDb({ bbc_games: [{ id: 'x', sport_key: 'americanfootball_nfl', ...g, commence_time: '2026-12-06T20:05:00+00:00' }] });
+  await syncEspnOdds(db, 'americanfootball_nfl', Date.parse('2026-12-06T18:30:00Z'));
+  const up = db.writes.find((w) => w.op === 'update' && w.ids.includes('x')).cols;
+  // Denver is ESPN's home team at -2000, whatever side our row lists it on
+  assert.deepEqual(up.odds.h2h.find((o) => o.name === 'Denver Broncos').price, -2000);
+  assert.deepEqual(up.odds.spreads.find((o) => o.name === 'Denver Broncos').point, -16.5);
+  // ESPN's kickoff (21:05) replaces ours (20:05)
+  assert.equal(up.commence_time, '2026-12-06T21:05:00.000Z');
+});
+
+test('stale pregame lines are paused', async () => {
+  const { linesStale } = await import('../src/lib/format.js');
+  const now = Date.parse('2026-12-06T18:30:00Z');
+  assert.equal(linesStale({ odds_updated_at: '2026-12-06T18:00:00Z' }, now), false);
+  assert.equal(linesStale({ odds_updated_at: '2026-12-06T15:00:00Z' }, now), true);
+  assert.equal(linesStale({ odds_updated_at: null }, now), true);
+  assert.equal(linesStale({ is_demo: true, odds_updated_at: null }, now), false);
 });

@@ -4,6 +4,12 @@ export const fmtAm = (a) => (a > 0 ? `+${a}` : `${a}`);
 export const fmtPoint = (p) => (p > 0 ? `+${p}` : p === 0 ? 'PK' : `${p}`);
 export const round2 = (n) => Math.round(n * 100) / 100;
 
+// A pregame line nobody has refreshed in 3 hours can't be bet (the server refuses it too):
+// the odds feeds are down and nothing newer has come in.
+export const STALE_LINES_MS = 3 * 3600_000;
+export const linesStale = (game, now = Date.now()) =>
+  !game?.is_demo && (!game?.odds_updated_at || now - new Date(game.odds_updated_at).getTime() > STALE_LINES_MS);
+
 export function fmtBucks(n) {
   const v = Number(n || 0);
   const frac = Math.abs(v % 1) > 0.001;

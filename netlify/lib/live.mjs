@@ -1,6 +1,7 @@
 // Live betting: player-triggered 90-second windows on NFL / college football games,
 // and the after-the-fact check that voids live legs priced before a score or turnover.
-import { fetchEventOdds, mapOddsEvent } from './server.mjs';
+import { fetchEventOdds, mapOddsEvent, oddsApiId } from './server.mjs';
+import { sameTeam } from './espn-odds.mjs';
 import { ensureEspnId, readLive } from './calls.mjs';
 import { fetchSummaryJson, norm, scorerFromText } from './espn.mjs';
 import { LADDER_VERSION, findSgoEvent, hasSgo, parseOuProps, parseTdProps, vetProps } from './sgo.mjs';
@@ -125,7 +126,9 @@ export async function openLiveWindow(sb, { playerId, secret, gameId }) {
     const [oddsRes, L] = await Promise.all([
       game.odds_updated_at && Date.now() - new Date(game.odds_updated_at).getTime() < REUSE_MS
         ? Promise.resolve({ reused: true })
-        : fetchEventOdds(game.sport_key, game.id).catch((e) => ({ error: e.message })),
+        : oddsApiId(game)
+          ? fetchEventOdds(game.sport_key, oddsApiId(game)).catch((e) => ({ error: e.message }))
+          : Promise.resolve({ error: 'No live lines for this game right now.' }),
       ensureEspnId(sb, game)
         .then((id) => (id ? fetchSummaryJson(game.sport_key, id) : null))
         .then((j) => (j ? readLive(j) : null))
@@ -139,6 +142,11 @@ export async function openLiveWindow(sb, { playerId, secret, gameId }) {
     if (oddsRes.error) return fail('Couldn’t reach the odds feed. Your reset wasn’t used. Try again.');
     if (!oddsRes.reused) {
       const row = mapOddsEvent(oddsRes.event);
+      // an ESPN-made game keeps ESPN's team names: put The Odds API's prices under them
+      if (row.home_team !== game.home_team || row.away_team !== game.away_team) {
+        const to = (n) => (n === 'Over' || n === 'Under' || n === 'Draw' ? n : sameTeam(n, game.home_team) ? game.home_team : sameTeam(n, game.away_team) ? game.away_team : n);
+        row.odds = Object.fromEntries(Object.entries(row.odds).map(([k, list]) => [k, list.map((o) => ({ ...o, name: to(o.name) }))]));
+      }
       if (!row.odds.h2h && !row.odds.spreads && !row.odds.totals) {
         return fail('The books have this game paused right now (probably a big play). Your reset wasn’t used. Try again in a few seconds.');
       }
