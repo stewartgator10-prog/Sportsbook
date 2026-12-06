@@ -61,6 +61,28 @@ export function sameTeam(a, b) {
   if (!x || !y) return false;
   return x === y || (x.length > 4 && y.length > 4 && (x.includes(y) || y.includes(x))) || mascot(a) === mascot(b);
 }
+// How well two names match: 2 = full name (or one inside the other), 1 = mascot only, 0 = no.
+export function teamMatch(a, b) {
+  const x = norm(a);
+  const y = norm(b);
+  if (!x || !y) return 0;
+  if (x === y || (x.length > 4 && y.length > 4 && (x.includes(y) || y.includes(x)))) return 2;
+  return mascot(a) === mascot(b) ? 1 : 0;
+}
+// Is game (h1 vs a1) the same game as (h2 vs a2), and listed the other way round?
+// → null (different games), false (same order) or true (flipped). Full names beat mascots,
+// so LSU Tigers vs Auburn Tigers can't be read backwards.
+export function pairOrder(h1, a1, h2, a2) {
+  const same = Math.min(teamMatch(h1, h2), teamMatch(a1, a2));
+  const flip = Math.min(teamMatch(h1, a2), teamMatch(a1, h2));
+  if (!same && !flip) return null;
+  return flip > same;
+}
+// A team name from another feed → the matching one of ours (home or away), or itself.
+export const ourName = (n, home, away) => {
+  const [h, a] = [teamMatch(n, home), teamMatch(n, away)];
+  return h > a ? home : a > h ? away : n;
+};
 
 // ESPN scoreboard events (raw) → { espnId, date, home, away, state, competition }
 export function scoreboardGames(json) {
@@ -77,10 +99,9 @@ export function scoreboardGames(json) {
 export function findEspnGame(events, game) {
   const t = new Date(game.commence_time).getTime();
   const near = events.filter((e) => Math.abs(new Date(e.date).getTime() - t) < 3 * 3600_000);
-  const hits = [
-    ...near.filter((e) => sameTeam(e.home, game.home_team) && sameTeam(e.away, game.away_team)).map((e) => ({ ...e, flipped: false })),
-    ...near.filter((e) => sameTeam(e.home, game.away_team) && sameTeam(e.away, game.home_team)).map((e) => ({ ...e, flipped: true })),
-  ];
+  const hits = near
+    .map((e) => ({ ...e, flipped: pairOrder(e.home, e.away, game.home_team, game.away_team) }))
+    .filter((e) => e.flipped !== null);
   if (hits.length <= 1) return hits[0] || null;
   // two "Tigers vs Bulldogs" in one window: only a full-name match will do
   const full = (e) => (e.flipped ? [e.home, e.away] : [e.away, e.home]);
@@ -121,13 +142,18 @@ export async function syncEspnOdds(sb, sport, now = Date.now()) {
   const used = new Set();
   for (const g of ours || []) {
     const byId = g.espn_event_id && upcoming.find((x) => x.espnId === String(g.espn_event_id));
-    const e = byId ? { ...byId, flipped: !sameTeam(byId.home, g.home_team) && sameTeam(byId.home, g.away_team) } : findEspnGame(upcoming, g);
+    const e = byId ? { ...byId, flipped: pairOrder(byId.home, byId.away, g.home_team, g.away_team) === true } : findEspnGame(upcoming, g);
     if (!e) continue;
     used.add(e.espnId);
     // ESPN's home side under our name for that team
     const [home, away] = e.flipped ? [g.away_team, g.home_team] : [g.home_team, g.away_team];
     const lines = oddsFromCompetition(e.competition, home, away, { threeWay });
-    if (!lines) continue;
+    if (!lines) {
+      // DraftKings has pulled this game's lines (usually breaking news): lock it now rather than
+      // leave the old number up. The lines stay on the card; picks reopen when ESPN posts again.
+      updates.push({ id: g.id, odds_updated_at: null, espn_event_id: e.espnId });
+      continue;
+    }
     const times = Object.fromEntries(Object.keys(lines.odds).map((k) => [k, at]));
     const row = { id: g.id, odds: lines.odds, odds_times: times, bookmaker: lines.bookmaker, odds_updated_at: at, espn_event_id: e.espnId };
     // a kickoff ESPN has moved (flexed, weather) moves here too, so picks close at the real start
@@ -180,10 +206,9 @@ export async function reconcileEspnGames(sb, sport, rows) {
   if (!standIns?.length) return rows;
   return rows.map((r) => {
     const near = (g) => Math.abs(new Date(g.commence_time).getTime() - new Date(r.commence_time).getTime()) < 3 * 3600_000;
-    const same = standIns.find((g) => near(g) && sameTeam(g.home_team, r.home_team) && sameTeam(g.away_team, r.away_team));
-    const flip = !same && standIns.find((g) => near(g) && sameTeam(g.home_team, r.away_team) && sameTeam(g.away_team, r.home_team));
-    const s = same || flip;
+    const s = standIns.find((g) => near(g) && pairOrder(g.home_team, g.away_team, r.home_team, r.away_team) !== null);
     if (!s) return r;
+    const flip = pairOrder(s.home_team, s.away_team, r.home_team, r.away_team);
     const names = flip ? { [r.home_team]: s.away_team, [r.away_team]: s.home_team } : { [r.home_team]: s.home_team, [r.away_team]: s.away_team };
     const odds = Object.fromEntries(Object.entries(r.odds || {}).map(([k, list]) => [k, list.map((o) => (names[o.name] ? { ...o, name: names[o.name] } : o))]));
     return { ...r, id: s.id, home_team: s.home_team, away_team: s.away_team, odds, odds_api_id: r.id };

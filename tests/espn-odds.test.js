@@ -170,3 +170,34 @@ test('stale pregame lines are paused', async () => {
   assert.equal(linesStale({ odds_updated_at: null }, now), true);
   assert.equal(linesStale({ is_demo: true, odds_updated_at: null }, now), false);
 });
+
+test('same mascot at a neutral site: full names decide which way round', async () => {
+  const { pairOrder, ourName } = await import('../netlify/lib/espn-odds.mjs');
+  assert.equal(pairOrder('LSU Tigers', 'Auburn Tigers', 'Auburn Tigers', 'LSU Tigers'), true);
+  assert.equal(pairOrder('LSU Tigers', 'Auburn Tigers', 'LSU Tigers', 'Auburn Tigers'), false);
+  assert.equal(pairOrder('LA Clippers', 'Denver Nuggets', 'Los Angeles Clippers', 'Denver Nuggets'), false);
+  assert.equal(pairOrder('LSU Tigers', 'Auburn Tigers', 'Alabama Crimson Tide', 'Georgia Bulldogs'), null);
+  assert.equal(ourName('Auburn Tigers', 'LSU Tigers', 'Auburn Tigers'), 'Auburn Tigers');
+  assert.equal(ourName('Los Angeles Clippers', 'Minnesota Timberwolves', 'LA Clippers'), 'LA Clippers');
+  const db = fakeDb({ bbc_games: [{ id: 'espn-7', sport_key: 'americanfootball_ncaaf', home_team: 'LSU Tigers', away_team: 'Auburn Tigers', commence_time: new Date(Date.now() + 3600_000).toISOString() }] });
+  const [r] = await reconcileEspnGames(db, 'americanfootball_ncaaf', [
+    { id: 'oa7', home_team: 'Auburn Tigers', away_team: 'LSU Tigers', commence_time: new Date(Date.now() + 3600_000).toISOString(), odds: { h2h: [{ name: 'LSU Tigers', price: -300 }, { name: 'Auburn Tigers', price: 250 }] } },
+  ]);
+  assert.equal(r.id, 'espn-7');
+  assert.equal(r.odds.h2h.find((o) => o.name === 'Auburn Tigers').price, 250);
+  assert.equal(r.odds.h2h.find((o) => o.name === 'LSU Tigers').price, -300);
+});
+
+test('DraftKings pulls a game\'s lines: the game locks right away', async (t) => {
+  const pulled = JSON.parse(JSON.stringify(board));
+  const ev = pulled.events.find((e) => e.competitions[0].competitors.some((c) => c.team.displayName === 'Denver Broncos'));
+  ev.competitions[0].odds = [];
+  const realFetch = globalThis.fetch;
+  t.after(() => (globalThis.fetch = realFetch));
+  globalThis.fetch = async () => ({ ok: true, json: async () => pulled });
+  const db = fakeDb({ bbc_games: [{ id: 'den', sport_key: 'americanfootball_nfl', home_team: 'Denver Broncos', away_team: 'Miami Dolphins', commence_time: '2026-12-06T21:05:00+00:00', odds: { h2h: [] }, odds_updated_at: '2026-12-06T18:00:00Z' }] });
+  await syncEspnOdds(db, 'americanfootball_nfl', Date.parse('2026-12-06T18:30:00Z'));
+  const up = db.writes.find((w) => w.op === 'update' && w.ids.includes('den')).cols;
+  assert.equal(up.odds_updated_at, null);
+  assert.equal(up.odds, undefined); // the old numbers stay on the card, locked
+});

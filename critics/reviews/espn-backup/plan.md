@@ -33,3 +33,11 @@ The tour is in critics/shots/espn-backup. The board in the tour shows the refres
 - **Kickoff times** follow ESPN's when they differ.
 - **Current prices only:** an opening number is never used.
 - **Refresh:** every 5 minutes while on the backup.
+
+## Round 3 changes (after Gambler 8 / Fan 8 / Casual 7, all approved)
+
+- **Book pulls a game (Gambler major):** when ESPN has the game but DraftKings shows no lines, the game locks right away (`odds_updated_at` cleared → "⏸ Lines updating", and the server rejects it). The old numbers stay on the card. Picks reopen when lines come back.
+- **Same mascot at a neutral site:** full names now beat mascots when deciding which way round a game is listed (LSU Tigers vs Auburn Tigers), in ESPN matching, the hand-back to The Odds API, and live lines.
+- **Grading fallback:** The Odds API's score check skips ESPN-made games it doesn't know (no wasted credits) and matches its team names to ours ("Los Angeles Clippers" → "LA Clippers").
+- **Player picks button** stays hidden while the feeds are out and re-checks in the background every 30 minutes (Fan). The empty state reads "No player picks for this game yet. Pick who wins, by how much, or the total instead." (Casual).
+- Not changed: soccer draw grading reads the current odds (only matters if a three-way line is pulled before kickoff); phones poll every 10 minutes.
