@@ -49,3 +49,9 @@ The tour is in critics/shots/espn-backup. The board in the tour shows the refres
 - **Team names in live lines and grading** are mapped game-to-game, so "Connecticut Huskies" finds "UConn Huskies" next to "Washington Huskies".
 - An ESPN game that might be one of ours but can't be confirmed isn't added as a second copy.
 - `odds: [null]` no longer throws.
+
+## Round 5 changes (after Gambler r4: approved 8, one major)
+
+- **Duplicate guard only looks at unmatched rows:** a new ESPN game next to a same-mascot game we already matched (Mizzou @ Miss St next to Auburn @ Georgia) is added again.
+- **Ties broken by kickoff:** the nearest kickoff wins (doubleheaders); two equally good candidates within 15 minutes still don't match. When two Odds API games claim one ESPN game, the clearly better one takes it.
+- Left for later: names that differ on both sides between feeds (CSU vs Cal State) can show twice once The Odds API is back (never a wrong price).

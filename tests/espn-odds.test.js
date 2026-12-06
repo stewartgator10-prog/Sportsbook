@@ -225,3 +225,24 @@ test('mascots alone never merge two different games', async () => {
   // a missing odds entry doesn't crash
   assert.equal(oddsFromCompetition({ odds: [null] }, 'A', 'B'), null);
 });
+
+test('a game next to a same-mascot game still gets added; doubleheaders pick the nearer kickoff', async (t) => {
+  const at = (h) => new Date(Date.parse('2026-12-06T18:30:00Z') + h * 3600_000).toISOString();
+  const comp = (home, away) => ({ competitors: [{ homeAway: 'home', team: { displayName: home } }, { homeAway: 'away', team: { displayName: away } }], odds: [{ provider: { name: 'DraftKings' }, moneyline: { home: { close: { odds: '-150' } }, away: { close: { odds: '+130' } } } }] });
+  const ev = (id, home, away, h) => ({ id, date: at(h), status: { type: { state: 'pre' } }, competitions: [comp(home, away)] });
+  const sb = { events: [ev('1', 'Georgia Bulldogs', 'Auburn Tigers', 2), ev('2', 'Mississippi State Bulldogs', 'Missouri Tigers', 2)] };
+  const realFetch = globalThis.fetch;
+  t.after(() => (globalThis.fetch = realFetch));
+  globalThis.fetch = async () => ({ ok: true, json: async () => sb });
+  const db = fakeDb({ bbc_games: [{ id: 'uga', sport_key: 'americanfootball_ncaaf', home_team: 'Georgia Bulldogs', away_team: 'Auburn Tigers', commence_time: at(2) }] });
+  const res = await syncEspnOdds(db, 'americanfootball_ncaaf', Date.parse('2026-12-06T18:30:00Z'));
+  assert.deepEqual([res.updated, res.added], [1, 1]);
+
+  const { findEspnGame: find } = await import('../netlify/lib/espn-odds.mjs');
+  const events = [
+    { espnId: 'g1', home: 'New York Yankees', away: 'Boston Red Sox', date: at(0) },
+    { espnId: 'g2', home: 'New York Yankees', away: 'Boston Red Sox', date: at(2.5) },
+  ];
+  assert.equal(find(events, { home_team: 'New York Yankees', away_team: 'Boston Red Sox', commence_time: at(0.1) })?.espnId, 'g1');
+  assert.equal(find(events, { home_team: 'New York Yankees', away_team: 'Boston Red Sox', commence_time: at(1.25) }), null);
+});

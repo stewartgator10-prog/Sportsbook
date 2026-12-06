@@ -84,13 +84,20 @@ export function pairMatch(h1, a1, h2, a2) {
 }
 // → null (different games), false (same order) or true (flipped)
 export const pairOrder = (h1, a1, h2, a2) => pairMatch(h1, a1, h2, a2)?.flipped ?? null;
-// The single best match among candidates, or null when none or a tie (can't tell which).
-function bestMatch(cands, score) {
-  const scored = cands.map((c) => [c, score(c)]).filter(([, m]) => m);
-  const top = Math.max(0, ...scored.map(([, m]) => m.score));
-  const best = scored.filter(([, m]) => m.score === top);
-  return best.length === 1 ? { item: best[0][0], flipped: best[0][1].flipped } : null;
+// The single best match among candidates: highest score, then nearest kickoff (a doubleheader).
+// Null when none, or when two are just as good (can't tell which). → { item, flipped, score, gap }
+const TIE_MS = 15 * 60_000;
+function bestMatch(cands, score, gap) {
+  const scored = cands
+    .map((c) => ({ item: c, m: score(c), gap: gap(c) }))
+    .filter((x) => x.m)
+    .sort((a, b) => b.m.score - a.m.score || a.gap - b.gap);
+  const [best, next] = scored;
+  if (!best) return null;
+  if (next && next.m.score === best.m.score && next.gap - best.gap < TIE_MS) return null;
+  return { item: best.item, flipped: best.m.flipped, score: best.m.score, gap: best.gap };
 }
+const apart = (a, b) => Math.abs(new Date(a).getTime() - new Date(b).getTime());
 // Another feed's game (home, away) → a function from its team names to ours. The whole game is
 // matched, so "Connecticut Huskies" finds "UConn Huskies" next to "Washington Huskies".
 // Names it can't place are left as they are.
@@ -115,7 +122,7 @@ export function scoreboardGames(json) {
 export function findEspnGame(events, game) {
   const t = new Date(game.commence_time).getTime();
   const near = events.filter((e) => Math.abs(new Date(e.date).getTime() - t) < 3 * 3600_000);
-  const m = bestMatch(near, (e) => pairMatch(e.home, e.away, game.home_team, game.away_team));
+  const m = bestMatch(near, (e) => pairMatch(e.home, e.away, game.home_team, game.away_team), (e) => apart(e.date, game.commence_time));
   return m ? { ...m.item, flipped: m.flipped } : null;
 }
 
@@ -149,12 +156,14 @@ export async function syncEspnOdds(sb, sport, now = Date.now()) {
   const threeWay = sport.startsWith('soccer');
   const updates = [];
   const inserts = [];
-  const used = new Set();
+  const used = new Set(); // ESPN games matched to a row of ours
+  const matched = new Set(); // rows of ours matched to an ESPN game
   for (const g of ours || []) {
     const byId = g.espn_event_id && upcoming.find((x) => x.espnId === String(g.espn_event_id));
     const e = byId ? { ...byId, flipped: pairOrder(byId.home, byId.away, g.home_team, g.away_team) === true } : findEspnGame(upcoming, g);
     if (!e) continue;
     used.add(e.espnId);
+    matched.add(g.id);
     // ESPN's home side under our name for that team
     const [home, away] = e.flipped ? [g.away_team, g.home_team] : [g.home_team, g.away_team];
     const lines = oddsFromCompetition(e.competition, home, away, { threeWay });
@@ -173,7 +182,7 @@ export async function syncEspnOdds(sb, sport, now = Date.now()) {
   // a row of ours that might be this game but can't be confirmed (both names differ between the
   // feeds): don't add a second copy of it
   const unsure = (e) =>
-    (ours || []).some((g) => Math.abs(new Date(e.date).getTime() - new Date(g.commence_time).getTime()) < 3 * 3600_000 &&
+    (ours || []).some((g) => !matched.has(g.id) && Math.abs(new Date(e.date).getTime() - new Date(g.commence_time).getTime()) < 3 * 3600_000 &&
       ((teamMatch(e.home, g.home_team) && teamMatch(e.away, g.away_team)) || (teamMatch(e.home, g.away_team) && teamMatch(e.away, g.home_team))));
   for (const e of upcoming) {
     if (used.has(e.espnId) || !e.home || !e.away || unsure(e)) continue;
@@ -220,13 +229,22 @@ export async function reconcileEspnGames(sb, sport, rows) {
     .gte('commence_time', new Date(Date.now() - 12 * 3600_000).toISOString());
   if (!standIns?.length) return rows;
   const near = (g, r) => Math.abs(new Date(g.commence_time).getTime() - new Date(r.commence_time).getTime()) < 3 * 3600_000;
-  const pick = rows.map((r) => bestMatch(standIns.filter((g) => near(g, r)), (g) => pairMatch(g.home_team, g.away_team, r.home_team, r.away_team)));
-  // one stand-in, one Odds API game: if two claim the same stand-in, neither takes it
-  const claims = {};
-  for (const m of pick) if (m) claims[m.item.id] = (claims[m.item.id] || 0) + 1;
+  const pick = rows.map((r) =>
+    bestMatch(standIns.filter((g) => near(g, r)), (g) => pairMatch(g.home_team, g.away_team, r.home_team, r.away_team), (g) => apart(g.commence_time, r.commence_time)),
+  );
+  // one stand-in, one Odds API game: if two claim the same stand-in, the clearly better one takes
+  // it (higher score, then nearer kickoff); if neither is clearly better, neither does
+  const winner = {};
+  for (const [i, m] of pick.entries()) {
+    if (!m) continue;
+    const w = winner[m.item.id];
+    const better = !w || m.score > w.m.score || (m.score === w.m.score && w.m.gap - m.gap >= TIE_MS);
+    const tied = w && m.score === w.m.score && Math.abs(w.m.gap - m.gap) < TIE_MS;
+    winner[m.item.id] = tied ? { i: -1, m: w.m } : better ? { i, m } : w;
+  }
   return rows.map((r, i) => {
     const m = pick[i];
-    if (!m || claims[m.item.id] > 1) return r;
+    if (!m || winner[m.item.id].i !== i) return r;
     const [s, flip] = [m.item, m.flipped];
     const names = flip ? { [r.home_team]: s.away_team, [r.away_team]: s.home_team } : { [r.home_team]: s.home_team, [r.away_team]: s.away_team };
     const odds = Object.fromEntries(Object.entries(r.odds || {}).map(([k, list]) => [k, list.map((o) => (names[o.name] ? { ...o, name: names[o.name] } : o))]));
