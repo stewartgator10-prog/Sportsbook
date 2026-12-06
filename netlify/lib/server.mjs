@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { SPORT_KEYS, sportByKey } from '../../src/lib/sports.js';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from '../../src/config.js';
 import { env, oddsKey } from './env.mjs';
+import { reconcileEspnGames, syncEspnOdds } from './espn-odds.mjs';
 
 const ODDS_API = 'https://api.the-odds-api.com/v4';
 const PREFERRED_BOOKS = ['draftkings', 'fanduel', 'betmgm', 'williamhill_us', 'betrivers', 'espnbet'];
@@ -102,8 +103,11 @@ export async function syncOdds(sb, sports) {
   const apiKey = oddsKey();
   const ttl = Number(env('ODDS_TTL_MINUTES') || 60);
   const result = {};
+  // While ESPN is standing in (The Odds API failed last time), refresh more often: it's free.
+  const { data: syncRows } = await sb.from('bbc_sport_sync').select('sport_key, last_error');
+  const onBackup = new Set((syncRows || []).filter((r) => r.last_error).map((r) => r.sport_key));
   for (const sport of validSports(sports)) {
-    if (!(await claim(sb, sport, 'odds_synced_at', ttl))) {
+    if (!(await claim(sb, sport, 'odds_synced_at', onBackup.has(sport) ? Math.min(ttl, 15) : ttl))) {
       result[sport] = 'cached';
       continue;
     }
@@ -117,7 +121,8 @@ export async function syncOdds(sb, sports) {
       const remaining = res.headers.get('x-requests-remaining');
       if (!res.ok) throw new Error(`Odds API ${res.status}: ${(await res.text()).slice(0, 200)}`);
       const events = await res.json();
-      const rows = events.map(mapOddsEvent).filter((r) => r.odds.h2h || r.odds.spreads || r.odds.totals);
+      let rows = events.map(mapOddsEvent).filter((r) => r.odds.h2h || r.odds.spreads || r.odds.totals);
+      rows = await reconcileEspnGames(sb, sport, rows);
       if (rows.length) {
         const { error } = await sb.from('bbc_games').upsert(rows, { onConflict: 'id' });
         if (error) throw error;
@@ -128,6 +133,13 @@ export async function syncOdds(sb, sports) {
       console.error('odds sync failed', sport, err);
       await sb.from('bbc_sport_sync').update({ last_error: String(err.message || err) }).eq('sport_key', sport);
       result[sport] = { error: String(err.message || err) };
+      // Backup: DraftKings' pregame lines from ESPN's scoreboard (free, no key)
+      try {
+        result[sport] = { ...(await syncEspnOdds(sb, sport)), odds_api_error: result[sport].error };
+      } catch (e) {
+        console.error('espn odds backup failed', sport, e);
+        result[sport].espn_error = String(e.message || e);
+      }
     }
   }
   return result;
