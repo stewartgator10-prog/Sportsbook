@@ -1,7 +1,7 @@
 // Live betting: player-triggered 90-second windows on NFL / college football games,
 // and the after-the-fact check that voids live legs priced before a score or turnover.
 import { fetchEventOdds, mapOddsEvent, oddsApiId } from './server.mjs';
-import { ourName } from './espn-odds.mjs';
+import { ourNames } from './espn-odds.mjs';
 import { ensureEspnId, readLive } from './calls.mjs';
 import { fetchSummaryJson, norm, scorerFromText } from './espn.mjs';
 import { LADDER_VERSION, findSgoEvent, hasSgo, parseOuProps, parseTdProps, vetProps } from './sgo.mjs';
@@ -144,7 +144,7 @@ export async function openLiveWindow(sb, { playerId, secret, gameId }) {
       const row = mapOddsEvent(oddsRes.event);
       // an ESPN-made game keeps ESPN's team names: put The Odds API's prices under them
       if (row.home_team !== game.home_team || row.away_team !== game.away_team) {
-        const to = (n) => (n === 'Over' || n === 'Under' || n === 'Draw' ? n : ourName(n, game.home_team, game.away_team));
+        const to = ourNames(row.home_team, row.away_team, game.home_team, game.away_team);
         row.odds = Object.fromEntries(Object.entries(row.odds).map(([k, list]) => [k, list.map((o) => ({ ...o, name: to(o.name) }))]));
       }
       if (!row.odds.h2h && !row.odds.spreads && !row.odds.totals) {

@@ -22,7 +22,8 @@ export function lineNum(v) {
 
 // One ESPN competition → our odds shape, named with OUR team names so bets match the board.
 export function oddsFromCompetition(c, homeName, awayName, { threeWay = false } = {}) {
-  const o = (c?.odds || []).find((x) => /draftkings/i.test(x.provider?.name || '')) || (c?.odds || [])[0];
+  const list = (c?.odds || []).filter(Boolean);
+  const o = list.find((x) => /draftkings/i.test(x.provider?.name || '')) || list[0];
   if (!o) return null;
   // the current price only: an opening number from days ago is not a line anyone can bet now
   const cur = (side) => side?.close || side?.current || null;
@@ -62,27 +63,42 @@ export function sameTeam(a, b) {
   return x === y || (x.length > 4 && y.length > 4 && (x.includes(y) || y.includes(x))) || mascot(a) === mascot(b);
 }
 // How well two names match: 2 = full name (or one inside the other), 1 = mascot only, 0 = no.
+const teamKey = (n) => norm(String(n || '').replace(/\bSt\b\.?/g, 'State'));
 export function teamMatch(a, b) {
-  const x = norm(a);
-  const y = norm(b);
+  const x = teamKey(a);
+  const y = teamKey(b);
   if (!x || !y) return 0;
   if (x === y || (x.length > 4 && y.length > 4 && (x.includes(y) || y.includes(x)))) return 2;
   return mascot(a) === mascot(b) ? 1 : 0;
 }
-// Is game (h1 vs a1) the same game as (h2 vs a2), and listed the other way round?
-// → null (different games), false (same order) or true (flipped). Full names beat mascots,
-// so LSU Tigers vs Auburn Tigers can't be read backwards.
-export function pairOrder(h1, a1, h2, a2) {
-  const same = Math.min(teamMatch(h1, h2), teamMatch(a1, a2));
-  const flip = Math.min(teamMatch(h1, a2), teamMatch(a1, h2));
-  if (!same && !flip) return null;
-  return flip > same;
+// How well game (h1 vs a1) matches game (h2 vs a2): { score, flipped } or null. Both teams must
+// match and at least one by full name (score 3+), so Mizzou Tigers @ Miss St Bulldogs is never
+// Auburn Tigers @ Georgia Bulldogs. Scores add up, so full names beat mascots when deciding which
+// way round a game is listed (LSU Tigers vs Auburn Tigers, Kansas St vs Arizona Wildcats).
+export function pairMatch(h1, a1, h2, a2) {
+  const side = (x, y) => (x && y ? x + y : 0);
+  const same = side(teamMatch(h1, h2), teamMatch(a1, a2));
+  const flip = side(teamMatch(h1, a2), teamMatch(a1, h2));
+  const score = Math.max(same, flip);
+  return score >= 3 ? { score, flipped: flip > same } : null;
 }
-// A team name from another feed → the matching one of ours (home or away), or itself.
-export const ourName = (n, home, away) => {
-  const [h, a] = [teamMatch(n, home), teamMatch(n, away)];
-  return h > a ? home : a > h ? away : n;
-};
+// → null (different games), false (same order) or true (flipped)
+export const pairOrder = (h1, a1, h2, a2) => pairMatch(h1, a1, h2, a2)?.flipped ?? null;
+// The single best match among candidates, or null when none or a tie (can't tell which).
+function bestMatch(cands, score) {
+  const scored = cands.map((c) => [c, score(c)]).filter(([, m]) => m);
+  const top = Math.max(0, ...scored.map(([, m]) => m.score));
+  const best = scored.filter(([, m]) => m.score === top);
+  return best.length === 1 ? { item: best[0][0], flipped: best[0][1].flipped } : null;
+}
+// Another feed's game (home, away) → a function from its team names to ours. The whole game is
+// matched, so "Connecticut Huskies" finds "UConn Huskies" next to "Washington Huskies".
+// Names it can't place are left as they are.
+export function ourNames(fromHome, fromAway, home, away) {
+  const m = pairMatch(fromHome, fromAway, home, away);
+  const map = !m ? {} : m.flipped ? { [fromHome]: away, [fromAway]: home } : { [fromHome]: home, [fromAway]: away };
+  return (n) => map[n] || n;
+}
 
 // ESPN scoreboard events (raw) → { espnId, date, home, away, state, competition }
 export function scoreboardGames(json) {
@@ -99,14 +115,8 @@ export function scoreboardGames(json) {
 export function findEspnGame(events, game) {
   const t = new Date(game.commence_time).getTime();
   const near = events.filter((e) => Math.abs(new Date(e.date).getTime() - t) < 3 * 3600_000);
-  const hits = near
-    .map((e) => ({ ...e, flipped: pairOrder(e.home, e.away, game.home_team, game.away_team) }))
-    .filter((e) => e.flipped !== null);
-  if (hits.length <= 1) return hits[0] || null;
-  // two "Tigers vs Bulldogs" in one window: only a full-name match will do
-  const full = (e) => (e.flipped ? [e.home, e.away] : [e.away, e.home]);
-  const strict = hits.filter((e) => norm(full(e)[0]) === norm(game.away_team) || norm(full(e)[1]) === norm(game.home_team));
-  return strict.length === 1 ? strict[0] : null;
+  const m = bestMatch(near, (e) => pairMatch(e.home, e.away, game.home_team, game.away_team));
+  return m ? { ...m.item, flipped: m.flipped } : null;
 }
 
 async function fetchDay(sportKey, yyyymmdd) {
@@ -160,8 +170,13 @@ export async function syncEspnOdds(sb, sport, now = Date.now()) {
     if (Math.abs(new Date(e.date).getTime() - new Date(g.commence_time).getTime()) > 5 * 60_000) row.commence_time = new Date(e.date).toISOString();
     updates.push(row);
   }
+  // a row of ours that might be this game but can't be confirmed (both names differ between the
+  // feeds): don't add a second copy of it
+  const unsure = (e) =>
+    (ours || []).some((g) => Math.abs(new Date(e.date).getTime() - new Date(g.commence_time).getTime()) < 3 * 3600_000 &&
+      ((teamMatch(e.home, g.home_team) && teamMatch(e.away, g.away_team)) || (teamMatch(e.home, g.away_team) && teamMatch(e.away, g.home_team))));
   for (const e of upcoming) {
-    if (used.has(e.espnId) || !e.home || !e.away) continue;
+    if (used.has(e.espnId) || !e.home || !e.away || unsure(e)) continue;
     const lines = oddsFromCompetition(e.competition, e.home, e.away, { threeWay });
     if (!lines) continue;
     inserts.push({
@@ -204,11 +219,15 @@ export async function reconcileEspnGames(sb, sport, rows) {
     .like('id', 'espn-%')
     .gte('commence_time', new Date(Date.now() - 12 * 3600_000).toISOString());
   if (!standIns?.length) return rows;
-  return rows.map((r) => {
-    const near = (g) => Math.abs(new Date(g.commence_time).getTime() - new Date(r.commence_time).getTime()) < 3 * 3600_000;
-    const s = standIns.find((g) => near(g) && pairOrder(g.home_team, g.away_team, r.home_team, r.away_team) !== null);
-    if (!s) return r;
-    const flip = pairOrder(s.home_team, s.away_team, r.home_team, r.away_team);
+  const near = (g, r) => Math.abs(new Date(g.commence_time).getTime() - new Date(r.commence_time).getTime()) < 3 * 3600_000;
+  const pick = rows.map((r) => bestMatch(standIns.filter((g) => near(g, r)), (g) => pairMatch(g.home_team, g.away_team, r.home_team, r.away_team)));
+  // one stand-in, one Odds API game: if two claim the same stand-in, neither takes it
+  const claims = {};
+  for (const m of pick) if (m) claims[m.item.id] = (claims[m.item.id] || 0) + 1;
+  return rows.map((r, i) => {
+    const m = pick[i];
+    if (!m || claims[m.item.id] > 1) return r;
+    const [s, flip] = [m.item, m.flipped];
     const names = flip ? { [r.home_team]: s.away_team, [r.away_team]: s.home_team } : { [r.home_team]: s.home_team, [r.away_team]: s.away_team };
     const odds = Object.fromEntries(Object.entries(r.odds || {}).map(([k, list]) => [k, list.map((o) => (names[o.name] ? { ...o, name: names[o.name] } : o))]));
     return { ...r, id: s.id, home_team: s.home_team, away_team: s.away_team, odds, odds_api_id: r.id };

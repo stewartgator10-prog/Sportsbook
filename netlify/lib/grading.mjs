@@ -13,7 +13,7 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { anthropicKey, oddsKey } from './env.mjs';
 import { ESPN_PATHS, etDate, fetchScoreboard, fetchSummary, fetchSummaryJson, firstTouchdownScorer, matchEvent, norm, personKey, lastInitial } from './espn.mjs';
 import { ensureEspnId, readLive } from './calls.mjs';
-import { oddsApiId, ourName } from './espn-odds.mjs';
+import { oddsApiId, ourNames } from './espn-odds.mjs';
 import { fetchEventById, fetchEventsInWindow, hasSgo, matchSgoEvent, parseResult } from './sgo.mjs';
 
 // Typical game length (minutes) before it's worth checking the paid sources for a final.
@@ -152,7 +152,8 @@ async function oddsApiPass(sb, games, result) {
         const ev = done.find((e) => e.id === oddsApiId(g));
         if (!ev?.completed || !ev.scores) continue;
         // an ESPN-made game keeps ESPN's names ("LA Clippers"): match The Odds API's to ours
-        const score = (team) => parseInt(ev.scores.find((s) => ourName(s.name, g.home_team, g.away_team) === team)?.score, 10);
+        const to = ourNames(ev.home_team, ev.away_team, g.home_team, g.away_team);
+        const score = (team) => parseInt(ev.scores.find((s) => to(s.name) === team)?.score, 10);
         await saveScore(sb, g, { home: score(g.home_team), away: score(g.away_team), completed: true, source: 'odds_api' });
         result.finals.push(`${g.away_team} @ ${g.home_team} (odds api)`);
       }

@@ -41,3 +41,11 @@ The tour is in critics/shots/espn-backup. The board in the tour shows the refres
 - **Grading fallback:** The Odds API's score check skips ESPN-made games it doesn't know (no wasted credits) and matches its team names to ours ("Los Angeles Clippers" → "LA Clippers").
 - **Player picks button** stays hidden while the feeds are out and re-checks in the background every 30 minutes (Fan). The empty state reads "No player picks for this game yet. Pick who wins, by how much, or the total instead." (Casual).
 - Not changed: soccer draw grading reads the current odds (only matters if a three-way line is pulled before kickoff); phones poll every 10 minutes.
+
+## Round 4 changes (after Gambler r3: approved 8, one major)
+
+- **Mascots alone never merge two games:** a match now needs both teams and at least one full name (Mizzou Tigers @ Miss St Bulldogs is never Auburn Tigers @ Georgia Bulldogs). Among candidates, the single best match wins; a tie means no match. If two Odds API games claim the same ESPN game, neither takes it (no duplicate id in the upsert).
+- **Which way round:** the two teams' scores now add up (not the minimum), and "St" reads as "State", so Kansas St vs Kansas State and App State cases come out right.
+- **Team names in live lines and grading** are mapped game-to-game, so "Connecticut Huskies" finds "UConn Huskies" next to "Washington Huskies".
+- An ESPN game that might be one of ours but can't be confirmed isn't added as a second copy.
+- `odds: [null]` no longer throws.

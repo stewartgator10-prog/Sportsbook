@@ -172,13 +172,17 @@ test('stale pregame lines are paused', async () => {
 });
 
 test('same mascot at a neutral site: full names decide which way round', async () => {
-  const { pairOrder, ourName } = await import('../netlify/lib/espn-odds.mjs');
+  const { pairOrder, ourNames } = await import('../netlify/lib/espn-odds.mjs');
   assert.equal(pairOrder('LSU Tigers', 'Auburn Tigers', 'Auburn Tigers', 'LSU Tigers'), true);
   assert.equal(pairOrder('LSU Tigers', 'Auburn Tigers', 'LSU Tigers', 'Auburn Tigers'), false);
   assert.equal(pairOrder('LA Clippers', 'Denver Nuggets', 'Los Angeles Clippers', 'Denver Nuggets'), false);
   assert.equal(pairOrder('LSU Tigers', 'Auburn Tigers', 'Alabama Crimson Tide', 'Georgia Bulldogs'), null);
-  assert.equal(ourName('Auburn Tigers', 'LSU Tigers', 'Auburn Tigers'), 'Auburn Tigers');
-  assert.equal(ourName('Los Angeles Clippers', 'Minnesota Timberwolves', 'LA Clippers'), 'LA Clippers');
+  const to = ourNames('Auburn Tigers', 'LSU Tigers', 'LSU Tigers', 'Auburn Tigers');
+  assert.equal(to('Auburn Tigers'), 'Auburn Tigers');
+  assert.equal(ourNames('Minnesota Timberwolves', 'Los Angeles Clippers', 'Minnesota Timberwolves', 'LA Clippers')('Los Angeles Clippers'), 'LA Clippers');
+  // whole-game matching places a name the other feed spells differently
+  const uc = ourNames('Connecticut Huskies', 'Washington Huskies', 'UConn Huskies', 'Washington Huskies');
+  assert.deepEqual([uc('Connecticut Huskies'), uc('Washington Huskies'), uc('Over')], ['UConn Huskies', 'Washington Huskies', 'Over']);
   const db = fakeDb({ bbc_games: [{ id: 'espn-7', sport_key: 'americanfootball_ncaaf', home_team: 'LSU Tigers', away_team: 'Auburn Tigers', commence_time: new Date(Date.now() + 3600_000).toISOString() }] });
   const [r] = await reconcileEspnGames(db, 'americanfootball_ncaaf', [
     { id: 'oa7', home_team: 'Auburn Tigers', away_team: 'LSU Tigers', commence_time: new Date(Date.now() + 3600_000).toISOString(), odds: { h2h: [{ name: 'LSU Tigers', price: -300 }, { name: 'Auburn Tigers', price: 250 }] } },
@@ -200,4 +204,24 @@ test('DraftKings pulls a game\'s lines: the game locks right away', async (t) =>
   const up = db.writes.find((w) => w.op === 'update' && w.ids.includes('den')).cols;
   assert.equal(up.odds_updated_at, null);
   assert.equal(up.odds, undefined); // the old numbers stay on the card, locked
+});
+
+test('mascots alone never merge two different games', async () => {
+  const { pairOrder, pairMatch } = await import('../netlify/lib/espn-odds.mjs');
+  // Mizzou Tigers @ Miss St Bulldogs is not Auburn Tigers @ Georgia Bulldogs
+  assert.equal(pairOrder('Georgia Bulldogs', 'Auburn Tigers', 'Mississippi State Bulldogs', 'Missouri Tigers'), null);
+  // "Kansas St" = "Kansas State"; listed the other way round, full names decide
+  assert.equal(pairOrder('Arizona Wildcats', 'Kansas St Wildcats', 'Kansas State Wildcats', 'Arizona Wildcats'), true);
+  assert.equal(pairMatch('Kansas St Wildcats', 'Arizona Wildcats', 'Kansas State Wildcats', 'Arizona Wildcats').score, 4);
+  const soon = new Date(Date.now() + 3600_000).toISOString();
+  const db = fakeDb({ bbc_games: [
+    { id: 'espn-1', sport_key: 'americanfootball_ncaaf', home_team: 'Georgia Bulldogs', away_team: 'Auburn Tigers', commence_time: soon },
+  ] });
+  const out = await reconcileEspnGames(db, 'americanfootball_ncaaf', [
+    { id: 'oaM', home_team: 'Mississippi State Bulldogs', away_team: 'Missouri Tigers', commence_time: soon, odds: {} },
+    { id: 'oaG', home_team: 'Georgia Bulldogs', away_team: 'Auburn Tigers', commence_time: soon, odds: {} },
+  ]);
+  assert.deepEqual(out.map((r) => r.id), ['oaM', 'espn-1']);
+  // a missing odds entry doesn't crash
+  assert.equal(oddsFromCompetition({ odds: [null] }, 'A', 'B'), null);
 });
