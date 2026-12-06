@@ -6,12 +6,12 @@ import Explainer from './Explainer.jsx';
 import { api } from '../lib/api.js';
 
 // NFL and NBA cards fetch their props once (cached on the server) so the card can show records (and QBs).
-const asked = new Set();
+const asked = new Map(); // game id -> when the board last asked for its player picks
 import { sportByKey, LIVE_SPORTS } from '../lib/sports.js';
 import PlayerProps from './PlayerProps.jsx';
 import { splitTeam } from '../lib/teams.js';
 import { onSlate } from '../lib/day.js';
-import { PROP_SPORTS, enabledProps, propSport, propsOff } from '../lib/props.js';
+import { PROP_SPORTS, enabledProps, propSport, propsOff, PROPS_RECHECK_MS } from '../lib/props.js';
 
 export function gameLeg(game, market, outcome) {
   const label =
@@ -215,12 +215,16 @@ function PickButton({ game, market, outcome, selected, onPick, locked, big = fal
 
 function SimpleCard({ game, selected, onPick, live, now, onGoLive, going, room, playersOpen, onShowPlayers, propCount, onShowProps, noLive = false }) {
   const [more, setMore] = useState(false);
+  // ask once per game; while player picks are off, ask again every 30 minutes in the background
+  const recheck = propsOff(game, now) ? Math.floor(now / PROPS_RECHECK_MS) : 0;
   useEffect(() => {
-    if (!PROP_SPORTS.has(game.sport_key) || game.is_demo || game.props?.matchup || asked.has(game.id)) return;
+    if (!PROP_SPORTS.has(game.sport_key) || game.is_demo || game.props?.matchup) return;
     if (new Date(game.commence_time).getTime() <= Date.now()) return;
-    asked.add(game.id);
+    const last = asked.get(game.id);
+    if (last !== undefined && !(recheck && Date.now() - last >= PROPS_RECHECK_MS)) return;
+    asked.set(game.id, Date.now());
     api.loadProps(game.id).catch(() => {});
-  }, [game.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [game.id, recheck]); // eslint-disable-line react-hooks/exhaustive-deps
   const started = new Date(game.commence_time).getTime() <= now;
   const liveSport = LIVE_SPORTS.has(game.sport_key) && !game.is_demo && !noLive;
   const liveOpen = started && !!live?.open;

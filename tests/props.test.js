@@ -117,9 +117,11 @@ test('props feeds out of quota: the server pauses retries and the board hides th
   const quota = { props: { unavailable: { kind: 'quota', at: at(5) } } };
   assert.equal(propsOff(quota, now), true);
   assert.equal(propsPaused(quota.props, now), true);
-  // after 30 minutes it tries again
-  assert.equal(propsOff({ props: { unavailable: { kind: 'quota', at: at(31) } } }, now), false);
+  // after 30 minutes the server tries again; the button stays hidden until a feed has lines
+  assert.equal(propsOff({ props: { unavailable: { kind: 'quota', at: at(31) } } }, now), true);
   assert.equal(propsPaused({ unavailable: { kind: 'quota', at: at(31) } }, now), false);
+  // a mark nobody re-checked for 6 hours is ignored
+  assert.equal(propsOff({ props: { unavailable: { kind: 'quota', at: at(361) } } }, now), false);
   // "nothing posted yet": keep the button (lines may come), but don't re-ask for 10 minutes
   assert.equal(propsOff({ props: { unavailable: { kind: 'none', at: at(5) } } }, now), false);
   assert.equal(propsPaused({ unavailable: { kind: 'none', at: at(5) } }, now), true);
