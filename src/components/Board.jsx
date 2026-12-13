@@ -441,7 +441,7 @@ export default function Board({ sports, games, markets, selected, onPick, demo, 
       {room?.games_from && <p className="slate-note">🗓️ Tonight&apos;s games</p>}
       {frozenOn.length > 0 && (
         <p className="notice">
-          {frozenOn.some((k) => k.startsWith('mma')) ? '🥊 ' : ''}No {frozenOn.map((k) => sportByKey[k]?.short || k).join(' or ')} picks {linesBack ? `until ${shortDate(linesBack)}` : 'today'}. We&apos;ve used up this month&apos;s odds for {frozenOn.length > 1 ? 'them' : 'it'}.{openCount > 0 ? ' The other games still work.' : ''}
+          {frozenOn.some((k) => k.startsWith('mma')) ? '🥊 ' : ''}No {frozenOn.map((k) => sportByKey[k]?.short || k).join(' or ')} picks {linesBack ? `until ${shortDate(linesBack)}` : 'today'}. Our odds for {frozenOn.length > 1 ? 'them' : 'it'} are used up until then.{openCount > 0 ? ' The other games still work.' : ''}
         </p>
       )}
       {propsBack && propKinds.size > 0 && (

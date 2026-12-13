@@ -41,8 +41,18 @@ export const paidSettleDue = (g, now = Date.now()) =>
   (g.settle_attempts || 0) < SETTLE_BACKOFF_MIN.length &&
   (!g.settle_next_at || new Date(g.settle_next_at).getTime() <= now) &&
   now - new Date(g.commence_time).getTime() < 3 * 86_400_000;
-async function notePaidAttempt(sb, list, now = Date.now()) {
+// A feed saying "still going" isn't a failed try: check again in 10 minutes without spending one of
+// the game's tries, until 4 hours past its expected end (then it counts like any other try).
+const IN_PROGRESS_RECHECK_MIN = 10;
+export const stillGoingFree = (g, now = Date.now()) =>
+  now - new Date(g.commence_time).getTime() < ((EXPECTED_MINUTES[g.sport_key] || 150) + 240) * MIN;
+async function notePaidAttempt(sb, list, now = Date.now(), { inProgress = false } = {}) {
   for (const g of list) {
+    if (inProgress && stillGoingFree(g, now)) {
+      g.settle_next_at = new Date(now + IN_PROGRESS_RECHECK_MIN * MIN).toISOString();
+      await sb.from('bbc_games').update({ settle_next_at: g.settle_next_at }).eq('id', g.id);
+      continue;
+    }
     const n = (g.settle_attempts || 0) + 1;
     g.settle_attempts = n;
     g.settle_next_at = new Date(now + (SETTLE_BACKOFF_MIN[n - 1] || SETTLE_BACKOFF_MIN.at(-1)) * MIN).toISOString();
@@ -122,12 +132,14 @@ async function espnPass(sb, games, result) {
 // 2 ─ Sports Game Odds backup
 async function sgoPass(sb, games, result) {
   if (!hasSgo()) return;
-  const due = games.filter((g) => !g.completed && !g.is_demo && nearEnd(g) && paidSettleDue(g));
+  // A game SGO can't match gets 2 SGO tries; the rest are left for The Odds API.
+  const due = games.filter((g) => !g.completed && !g.is_demo && nearEnd(g) && paidSettleDue(g) && (g.sgo_event_id || (g.settle_attempts || 0) < 2));
   for (const g of due.slice(0, 5)) {
     try {
       await sb.from('bbc_games').update({ sgo_checked_at: new Date().toISOString() }).eq('id', g.id);
       let event = null;
       let called = true; // count the try only if a call went out (the guard saying no costs nothing)
+      let going = false; // the feed found the game and says it's still on
       try {
         event = g.sgo_event_id ? await fetchEventById(g.sgo_event_id, 'settle') : null;
         if (!event) {
@@ -135,11 +147,12 @@ async function sgoPass(sb, games, result) {
           const events = await fetchEventsInWindow(g.sport_key, new Date(t - 30 * MIN).toISOString(), new Date(t + 30 * MIN).toISOString(), 'settle');
           event = matchSgoEvent(events, g)?.event || null;
         }
+        going = !!event && !parseResult(event, g).completed;
       } catch (e) {
         if (e instanceof BudgetError) called = false;
         throw e;
       } finally {
-        if (called) await notePaidAttempt(sb, [g]);
+        if (called) await notePaidAttempt(sb, [g], Date.now(), { inProgress: going });
       }
       if (!event) continue;
       const r = parseResult(event, g);
@@ -166,12 +179,17 @@ async function oddsApiPass(sb, games, result) {
       let finished = list;
       if (await claimSport(sb, sport, 'odds_live_checked_at', 5)) {
         const res = await meteredFetch('odds_api', 'settle', 1, `https://api.the-odds-api.com/v4/sports/${sport}/scores?apiKey=${key}&dateFormat=iso`);
-        await notePaidAttempt(sb, list);
-        if (!res.ok) throw new Error(`Odds API live ${res.status}`);
+        if (!res.ok) {
+          await notePaidAttempt(sb, list);
+          throw new Error(`Odds API live ${res.status}`);
+        }
         const live = await res.json();
         result.credits += 1;
         const liveIds = new Set(live.filter((e) => !e.completed).map((e) => e.id));
         finished = list.filter((g) => !liveIds.has(oddsApiId(g)));
+        // still going: re-check soon without using a try; the rest count as a try
+        await notePaidAttempt(sb, list.filter((g) => liveIds.has(oddsApiId(g))), Date.now(), { inProgress: true });
+        await notePaidAttempt(sb, finished);
       } else continue;
       if (!finished.length || !(await claimSport(sb, sport, 'odds_final_checked_at', 10))) continue;
       // daysFrom reaches back far enough for the oldest game (up to The Odds API's limit of 3)

@@ -144,13 +144,17 @@ export async function syncOdds(sb, sports) {
         }
         for (const x of rows) if (espnOwned.has(x.id) && x.odds_api_id) await sb.from('bbc_games').update({ odds_api_id: x.odds_api_id }).eq('id', x.id);
         // a game priced by The Odds API that it no longer lists (pulled, or moved): lock it now
-        const listed = new Set(events.map((e) => e.id));
+        // (listed = still carries a price; an event kept with no bookmakers counts as pulled)
+        const priced = (e) => { const x = mapOddsEvent(e); return x.odds.h2h || x.odds.spreads || x.odds.totals; };
+        const listed = new Set(events.filter(priced).map((e) => e.id));
         const pulled = (ours || []).filter((g) => g.odds_source !== 'espn' && g.odds_updated_at && oddsApiId(g) && !listed.has(oddsApiId(g)));
         if (pulled.length) await sb.from('bbc_games').update({ odds_updated_at: null }).in('id', pulled.map((g) => g.id));
         await sb.from('bbc_sport_sync').update({ last_error: null }).eq('sport_key', sport);
         r.odds_api = { games: rows.length, quota_remaining: res.headers.get('x-requests-remaining') };
       } catch (err) {
         if (!(err instanceof BudgetError)) console.error('odds sync failed', sport, err);
+        // the guard said no (nothing was spent): try again in 30 minutes, not after the full interval
+        else await sb.from('bbc_sport_sync').update({ odds_synced_at: new Date(Date.now() - ((espn ? paidCovered : paidOther) - 30) * 60_000).toISOString() }).eq('sport_key', sport);
         await sb.from('bbc_sport_sync').update({ last_error: String(err.message || err) }).eq('sport_key', sport);
         r.odds_api_error = String(err.message || err);
       }

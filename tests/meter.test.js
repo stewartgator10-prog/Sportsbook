@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SLICES, alertsDue, dayWeight, decide, isTopUp, nextReset, todayFraction } from '../netlify/lib/meter.mjs';
-import { paidSettleDue } from '../netlify/lib/grading.mjs';
+import { SLICES, alertsDue, backOn, dayWeight, decide, etDay, isTopUp, nextReset, todayFraction } from '../netlify/lib/meter.mjs';
+import { paidSettleDue, stillGoingFree } from '../netlify/lib/grading.mjs';
 
 // Sunday Dec 13, 2026, 6pm ET
 const SUN = Date.parse('2026-12-13T23:00:00Z');
@@ -172,4 +172,28 @@ test('gate: records the balance, and pauses when the provider says out', async (
   assert.equal(db.t.odds_api.paused_until, null);
   assert.deepEqual(db.t.odds_api.alerts, {});
   assert.equal(db.t.odds_api.remaining, 20000);
+});
+
+test('backOn: the reset date only when out, tomorrow when only today\'s share is used', () => {
+  const now = Date.parse('2027-01-12T17:00:00Z'); // a Tuesday
+  const today = etDay(now);
+  const tomorrow = etDay(now + 86_400_000);
+  const base = { plan_total: 5000, day: today, day_start_remaining: 3000, day_spent: 0, day_by: {} };
+  // room left: available now
+  assert.equal(backOn({ ...base, remaining: 3000 }, { provider: 'odds_api', priority: 'props', cost: 2, now }), null);
+  // today's props share used: back tomorrow, not at the reset
+  assert.equal(backOn({ ...base, remaining: 3000, day_by: { props: 1000 } }, { provider: 'odds_api', priority: 'props', cost: 2, now }), tomorrow);
+  // out of credits: back at the reset
+  assert.equal(backOn({ ...base, remaining: 0 }, { provider: 'odds_api', priority: 'props', cost: 2, now }), nextReset(now, 1));
+  // down to the reserve: also the reset
+  assert.equal(backOn({ ...base, remaining: 251 }, { provider: 'odds_api', priority: 'props', cost: 2, now }), nextReset(now, 1));
+  // a 2-minute rate limit isn't worth a notice
+  assert.equal(backOn({ ...base, remaining: 3000, paused_until: new Date(now + 60_000).toISOString(), pause_reason: 'rate limited' }, { provider: 'odds_api', priority: 'props', cost: 2, now }), null);
+});
+
+test('settle: "still going" re-checks are free until 4 hours past the expected end', () => {
+  const start = Date.parse('2027-01-10T01:00:00Z');
+  const fight = { sport_key: 'mma_mixed_martial_arts', commence_time: new Date(start).toISOString() };
+  assert.equal(stillGoingFree(fight, start + 60 * 60_000), true);
+  assert.equal(stillGoingFree(fight, start + 5 * 3600_000), false);
 });

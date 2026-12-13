@@ -53,3 +53,23 @@
 - Paused cards are greyed (buttons too), so they don't look tappable.
 
 Migration 29 (`bbc_api_usage_slices`) is applied. Migration 28 (7h far-game lock) gets applied at merge.
+
+## After round 2 (all three approved: Gambler 8, Fan 8, Casual 7)
+
+Polish on their leftovers before merging:
+- **Fight nights (Casual major, Fan minor):**
+  - One notice at the top: "No UFC picks until Jan 1."
+  - Fights with no lines sort to the bottom and show just the matchup, with no dead prices.
+  - "Until tonight's games end" skips sports and games with no lines, so a room never ends on a fight nobody can pick.
+  - The host form marks those sports "off" and explains why.
+- **Player picks notice:** it matches the board (🏀 points/rebounds on NBA nights) and says "high or low scoring" instead of "the total". It only says "pick … for now" when something is still open.
+- **Settling (Gambler major):**
+  - A feed answering "still going" sets a 10-minute re-check without using one of the game's tries. This holds until 4 hours past the expected end.
+  - SGO gets 2 tries on a game it can't match, leaving the rest for The Odds API.
+- **Gambler minors:**
+  - The pulled-line lock checks events that still carry a price.
+  - A sync the guard refuses tries again in 30 minutes, not 6 hours.
+  - "Back on" dates: the reset date only when a feed is really out, otherwise tomorrow.
+  - `/api/health` shows `out`.
+  - Migration 28 also upgrades the 12h draft.
+  - The duplicate `frozen` prop is removed.

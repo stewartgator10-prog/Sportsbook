@@ -239,6 +239,23 @@ export async function canSpend(provider, priority, cost, { sb = adminClient() } 
   return decide(row, { provider, priority, cost, resetDay: resetDayOf(provider) }).ok;
 }
 
+// When can this kind of work run again? null = now. The reset date when the provider is out (or
+// down to the reserve), otherwise tomorrow (today's share is used up). For the board's "back on".
+export function backOn(row, { provider, priority, cost, now = Date.now(), resetDay = 1 }) {
+  if (decide(row, { provider, priority, cost, now, resetDay }).ok) return null;
+  const rateLimited = row?.pause_reason === 'rate limited' && new Date(row.paused_until).getTime() > now;
+  if (rateLimited) return null; // a 2-minute pause: not worth a notice
+  if (row?.remaining == null) return etDay(now + 86_400_000);
+  const reserve = reserveOf(provider, row.plan_total || row.remaining);
+  const out = (row.paused_until && new Date(row.paused_until).getTime() > now) || row.remaining - cost < (priority === 'settle' ? 0 : reserve);
+  return out ? nextReset(now, resetDay) : etDay(now + 86_400_000);
+}
+export async function whenBack(provider, priority, cost, { sb = adminClient() } = {}) {
+  if (!sb || env('USAGE_GUARD') === 'off') return null;
+  const row = await loadRow(sb, provider);
+  return backOn(row, { provider, priority, cost, resetDay: resetDayOf(provider) });
+}
+
 // For /api/health: where each provider stands.
 export async function usageReport({ sb = adminClient() } = {}) {
   if (!sb) return null;
@@ -263,6 +280,8 @@ export async function usageReport({ sb = adminClient() } = {}) {
       reserve,
       resets_on: nextReset(Date.now(), resetDay),
       paused: row.paused_until && new Date(row.paused_until) > new Date() ? { until: row.paused_until, reason: row.pause_reason } : null,
+      // out even between the hourly re-checks (paused can read null while nothing is left)
+      out: row.remaining != null && row.remaining < 1,
       alerts_sent: row.alerts,
     };
   }
