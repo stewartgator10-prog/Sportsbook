@@ -9,6 +9,7 @@ export function useGames(sports, ticketGameIds = []) {
   const [backup, setBackup] = useState([]); // sports with no live windows right now
   const [frozen, setFrozen] = useState([]); // sports with no line source right now
   const [propsBack, setPropsBack] = useState(null); // player picks off until this date
+  const [linesBack, setLinesBack] = useState(null); // frozen sports are back on this date
   const [syncing, setSyncing] = useState(false);
   const sportsKey = [...(sports || [])].sort().join(',');
   const idsKey = [...new Set(ticketGameIds)].sort().join(',');
@@ -48,6 +49,7 @@ export function useGames(sports, ticketGameIds = []) {
         setBackup(res.backup || []);
         setFrozen(res.frozen || []);
         setPropsBack(res.props_back || null);
+        setLinesBack(res.lines_back || null);
       }
     } catch {
       /* offline or running without functions: show whatever is cached */
@@ -80,5 +82,5 @@ export function useGames(sports, ticketGameIds = []) {
     return () => supabase.removeChannel(ch);
   }, [sportsKey]);
 
-  return { games, demo, backup, frozen, propsBack, syncing, refresh: sync, reload: load };
+  return { games, demo, backup, frozen, propsBack, linesBack, syncing, refresh: sync, reload: load };
 }

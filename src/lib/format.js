@@ -94,3 +94,8 @@ export function timeAgo(iso) {
 
 export const AVATARS = ['🐐', '🦈', '🐻', '🦅', '🐯', '🐺', '🦬', '🔥', '🍀', '🎲', '🧢', '🍕'];
 export const REACTIONS = ['🔥', '😂', '🧊', '💀', '🙏', '🐐'];
+
+// "2027-01-01" -> "Jan 1" (a calendar date, no time zone shift)
+export function shortDate(ymd) {
+  return new Date(`${ymd}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}

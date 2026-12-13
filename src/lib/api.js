@@ -164,6 +164,8 @@ export const api = {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ sports }),
     }).then((r) => (r.ok ? r.json() : null)),
+  // what the board can offer right now (no refresh): frozen sports and when they're back
+  boardStatus: (sports) => fetch(`/api/odds?sports=${encodeURIComponent(sports.join(','))}`).then((r) => (r.ok ? r.json() : null)),
   liveSettle: (seat) =>
     fetch('/api/live-settle', {
       method: 'POST',

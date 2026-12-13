@@ -61,6 +61,9 @@ p { margin: 0 0 0.6em; }
 .fine { color: var(--muted); font-size: 0.85rem; margin-top: 1rem; }
 .error { color: #ffb4b9; font-weight: 600; }
 .hint { color: var(--muted); font-size: 0.85rem; }
+.hint.warn { color: var(--text, inherit); background: rgba(250, 204, 21, 0.12); border-radius: 8px; padding: 0.4rem 0.6rem; }
+.chip.off-today { opacity: 0.6; }
+.chip.off-today small { font-size: 0.75em; }
 .notice { background: rgba(255, 194, 26, 0.12); border: 2px dashed var(--gold); border-radius: var(--r-md); padding: 10px 14px; font-size: 0.9rem; }
 .empty { color: var(--muted); text-align: center; padding: 28px 12px; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
@@ -353,6 +356,7 @@ input::placeholder, textarea::placeholder { color: #8f7fb8; }
 /* lines too old to bet: greyed like a closed game, so the buttons don't look tappable */
 .game.paused { opacity: 0.7; }
 .game.paused .pick-btn, .game.paused .odds-btn { filter: grayscale(1); }
+.game.no-lines .no-lines-title { font-size: 1rem; margin: 0.25rem 0 0; font-weight: 600; }
 .game-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 0.85rem; color: var(--muted); }
 .game-time { flex: 1; font-weight: 600; }
 .demo-tag { background: rgba(255, 194, 26, 0.15); color: var(--gold); border-radius: 6px; padding: 0 6px; font-size: 0.72rem; font-weight: 700; }
