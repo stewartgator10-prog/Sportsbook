@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { fmtAm, fmtKickoff, fmtPoint, linesStale } from '../lib/format.js';
+import { fmtAm, fmtKickoff, fmtPoint, linesStale, shortDate } from '../lib/format.js';
 import { getsBack, nick, plainLeg } from '../lib/plain.js';
 import { usePro } from '../hooks/usePro.js';
 import Explainer from './Explainer.jsx';
@@ -87,7 +87,22 @@ function LiveStrip({ game, live, now, onGoLive, going }) {
   );
 }
 
-function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayers, playersOpen, live, now, onGoLive, going, room, noLive = false }) {
+// A game with no lines today: matchup and kickoff only, no dead prices.
+function NoLinesCard({ game, simple }) {
+  return (
+    <article className={`game ${simple ? 'simple ' : ''}paused no-lines`}>
+      <header className={simple ? 'sg-head' : 'game-head'}>
+        <span className={simple ? 'sg-when' : 'game-time'}>
+          {fmtKickoff(game.commence_time)}
+          <span className={`${simple ? 'sg-tag' : 'demo-tag'} stale-tag`}>{simple ? 'No picks on this one today' : 'No lines today'}</span>
+        </span>
+        <h3 className={simple ? 'sg-title' : 'no-lines-title'}>{matchup(game)}</h3>
+      </header>
+    </article>
+  );
+}
+
+function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayers, playersOpen, live, now, onGoLive, going, room, noLive = false, frozen = false }) {
   const started = new Date(game.commence_time).getTime() <= now;
   const liveSport = LIVE_SPORTS.has(game.sport_key) && !game.is_demo && !noLive;
   const liveOpen = started && !!live?.open;
@@ -96,10 +111,11 @@ function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayer
   const o = game.odds || {};
   const find = (m, name) => o[m]?.find((x) => x.name === name);
   const rows = [game.away_team, game.home_team];
+  if (stale && frozen) return <NoLinesCard game={game} />;
   const draw = find('h2h', 'Draw');
   const hasScore = game.home_score !== null && game.home_score !== undefined;
   return (
-    <article className={`game ${started ? 'started' : ''} ${liveOpen ? 'live-open' : ''}`}>
+    <article className={`game ${started ? 'started' : ''} ${stale ? 'paused' : ''} ${liveOpen ? 'live-open' : ''}`}>
       <header className="game-head">
         <span className="game-time">
           {started
@@ -107,11 +123,11 @@ function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayer
               ? 'Final'
               : liveSport
                 ? 'Live'
-                : `Live${game.live_detail ? `: ${game.live_detail}` : ''}, betting closed`
+                : `Live${game.live_detail ? `: ${game.live_detail}` : ''}, ${noLive && LIVE_SPORTS.has(game.sport_key) ? 'live betting off today' : 'betting closed'}`
             : fmtKickoff(game.commence_time)}
         </span>
         {game.is_demo && <span className="demo-tag">Demo line</span>}
-        {stale && <span className="demo-tag stale-tag">⏸ Lines updating</span>}
+        {stale && <span className="demo-tag stale-tag">{frozen ? 'No lines today' : '⏸ Lines updating'}</span>}
         {propCount > 0 && (
           <button type="button" className="link" onClick={onShowProps}>
             {propCount} prop{propCount === 1 ? '' : 's'}
@@ -213,7 +229,7 @@ function PickButton({ game, market, outcome, selected, onPick, locked, big = fal
   );
 }
 
-function SimpleCard({ game, selected, onPick, live, now, onGoLive, going, room, playersOpen, onShowPlayers, propCount, onShowProps, noLive = false }) {
+function SimpleCard({ game, selected, onPick, live, now, onGoLive, going, room, playersOpen, onShowPlayers, propCount, onShowProps, noLive = false, frozen = false }) {
   const [more, setMore] = useState(false);
   // ask once per game; while player picks are off, ask again every 30 minutes in the background
   const recheck = propsOff(game, now) ? Math.floor(now / PROPS_RECHECK_MS) : 0;
@@ -237,13 +253,14 @@ function SimpleCard({ game, selected, onPick, live, now, onGoLive, going, room, 
   const props = PROP_SPORTS.has(game.sport_key) && !game.is_demo && !propsOff(game) && enabledProps(room, game.id).size > 0 && (!started || (liveOpen && live.open.props_live));
   const spreads = find('spreads', game.away_team) || find('spreads', game.home_team);
   const totals = find('totals', 'Over');
+  if (stale && frozen) return <NoLinesCard game={game} simple />;
   return (
-    <article className={`game simple ${started ? 'started' : ''} ${liveOpen ? 'live-open' : ''}`}>
+    <article className={`game simple ${started ? 'started' : ''} ${stale ? 'paused' : ''} ${liveOpen ? 'live-open' : ''}`}>
       <header className="sg-head">
         <span className="sg-when">
-          {started ? (game.completed ? 'Final' : liveSport ? '🔴 Live now' : `🔴 Live${game.live_detail ? `: ${game.live_detail}` : ''} · picks closed`) : fmtKickoff(game.commence_time)}
+          {started ? (game.completed ? 'Final' : liveSport ? '🔴 Live now' : `🔴 Live${game.live_detail ? `: ${game.live_detail}` : ''} · ${noLive && LIVE_SPORTS.has(game.sport_key) ? 'live picks off today' : 'picks closed'}`) : fmtKickoff(game.commence_time)}
           {tag && <span className="sg-tag">{tag}</span>}
-          {stale && <span className="sg-tag stale-tag">⏸ Picks paused while the odds update</span>}
+          {stale && <span className="sg-tag stale-tag">{frozen ? 'No picks on this one today' : '⏸ Picks paused while the odds update'}</span>}
         </span>
         <h3 className="sg-title">
           {hasScore ? (
@@ -353,7 +370,7 @@ export function PropCard({ market, game, selected, onPick, now }) {
   );
 }
 
-export default function Board({ sports, games, markets, selected, onPick, demo, backup = [], syncing, now, live = {}, onGoLive, going, room = null }) {
+export default function Board({ sports, games, markets, selected, onPick, demo, backup = [], frozen = [], propsBack = null, linesBack = null, syncing, now, live = {}, onGoLive, going, room = null }) {
   const [sport, setSport] = useState('all');
   const [showProps, setShowProps] = useState(null);
   const [showPlayers, setShowPlayers] = useState(null);
@@ -368,9 +385,14 @@ export default function Board({ sports, games, markets, selected, onPick, demo, 
     const prio = (g) => (g.sport_key === 'americanfootball_nfl' ? 0 : g.sport_key === 'americanfootball_ncaaf' ? 1 : 2);
     return all
       .filter((g) => !(g.is_demo && hasReal.has(g.sport_key)))
-      .sort((a, b) => prio(a) - prio(b) || new Date(a.commence_time) - new Date(b.commence_time));
-  }, [games, sports, now, room]);
+      // sports with no lines today go to the bottom, under the games you can pick
+      .sort((a, b) => frozen.includes(a.sport_key) - frozen.includes(b.sport_key) || prio(a) - prio(b) || new Date(a.commence_time) - new Date(b.commence_time));
+  }, [games, sports, now, room, frozen]);
   const list = slate.filter((g) => sport === 'all' || g.sport_key === sport);
+  const frozenOn = frozen.filter((k) => slate.some((g) => g.sport_key === k && !g.is_demo));
+  const propKinds = new Set(slate.filter((g) => PROP_SPORTS.has(g.sport_key) && !g.is_demo).map((g) => (String(g.sport_key).startsWith('basketball') ? 'basketball' : 'football')));
+  // games you can still pick right now (not started, lines fresh)
+  const openCount = slate.filter((g) => new Date(g.commence_time).getTime() > now && !linesStale(g, now)).length;
   const sportsOn = sports.filter((k) => slate.some((g) => g.sport_key === k)); // no chips for sports with nothing tonight
 
   // Opening a game's player picks scrolls them into view (they open under the card).
@@ -417,6 +439,17 @@ export default function Board({ sports, games, markets, selected, onPick, demo, 
       </div>
       )}
       {room?.games_from && <p className="slate-note">🗓️ Tonight&apos;s games</p>}
+      {frozenOn.length > 0 && (
+        <p className="notice">
+          {frozenOn.some((k) => k.startsWith('mma')) ? '🥊 ' : ''}No {frozenOn.map((k) => sportByKey[k]?.short || k).join(' or ')} picks {linesBack ? `until ${shortDate(linesBack)}` : 'today'}. Our odds for {frozenOn.length > 1 ? 'them' : 'it'} are used up until then.{openCount > 0 ? ' The other games still work.' : ''}
+        </p>
+      )}
+      {propsBack && propKinds.size > 0 && (
+        <p className="notice">
+          {propKinds.has('football') ? '🏈' : ''}{propKinds.has('basketball') ? '🏀' : ''} Player picks ({[propKinds.has('football') && 'who scores', propKinds.has('football') && 'yards', propKinds.has('basketball') && 'points', propKinds.has('basketball') && 'rebounds'].filter(Boolean).join(', ')}) are back {shortDate(propsBack)}.
+          {openCount > 0 ? ' Pick who wins, by how much, or high or low scoring for now.' : ''}
+        </p>
+      )}
       {demo && (
         <p className="notice">Demo lines: the host hasn't connected live odds yet. Everything still works, and games finish 45 minutes after they start.</p>
       )}
@@ -458,6 +491,7 @@ export default function Board({ sports, games, markets, selected, onPick, demo, 
               going={going}
               room={room}
               noLive={backup.includes(g.sport_key)}
+              frozen={frozen.includes(g.sport_key)}
             />
           ) : (
           <GameCard
@@ -474,6 +508,7 @@ export default function Board({ sports, games, markets, selected, onPick, demo, 
             going={going}
             room={room}
             noLive={backup.includes(g.sport_key)}
+            frozen={frozen.includes(g.sport_key)}
           />
           )}
           {showPlayers === g.id && <PlayerProps game={g} room={room} selected={selected} onPick={onPick} liveOpen={!!live[g.id]?.open?.props_live} />}

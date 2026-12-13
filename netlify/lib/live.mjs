@@ -1,6 +1,6 @@
 // Live betting: player-triggered 90-second windows on NFL / college football games,
 // and the after-the-fact check that voids live legs priced before a score or turnover.
-import { fetchEventOdds, mapOddsEvent, oddsApiId } from './server.mjs';
+import { fetchEventOdds, mapOddsEvent, resolveOddsApiId } from './server.mjs';
 import { ourNames } from './espn-odds.mjs';
 import { ensureEspnId, readLive } from './calls.mjs';
 import { fetchSummaryJson, norm, scorerFromText } from './espn.mjs';
@@ -126,9 +126,9 @@ export async function openLiveWindow(sb, { playerId, secret, gameId }) {
     const [oddsRes, L] = await Promise.all([
       game.odds_updated_at && Date.now() - new Date(game.odds_updated_at).getTime() < REUSE_MS
         ? Promise.resolve({ reused: true })
-        : oddsApiId(game)
-          ? fetchEventOdds(game.sport_key, oddsApiId(game)).catch((e) => ({ error: e.message }))
-          : Promise.resolve({ error: 'No live lines for this game right now.' }),
+        : resolveOddsApiId(sb, game)
+            .catch(() => null)
+            .then((id) => (id ? fetchEventOdds(game.sport_key, id).catch((e) => ({ error: e.message })) : { error: 'No live lines for this game right now.' })),
       ensureEspnId(sb, game)
         .then((id) => (id ? fetchSummaryJson(game.sport_key, id) : null))
         .then((j) => (j ? readLive(j) : null))
@@ -164,7 +164,7 @@ export async function openLiveWindow(sb, { playerId, secret, gameId }) {
         const reuseProps = game.props?.live_at && Date.now() - new Date(game.props.live_at).getTime() < REUSE_MS;
         if (reuseProps) propsLive = (game.props.anytime?.length || 0) + (game.props.first?.length || 0) > 0;
         else {
-          const ev = await findSgoEvent(sb, game);
+          const ev = await findSgoEvent(sb, game, 'live');
           if (ev?.status?.live || ev?.status?.started) {
             let p = liveTdProps(ev, game, L);
             // keep the positions and matchup line from the pregame load

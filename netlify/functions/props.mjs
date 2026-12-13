@@ -1,7 +1,8 @@
 // POST /api/props { gameId } → player TD props (Anytime TD, First TD) for one NFL game.
 // Loaded the first time someone opens the game, then cached on the game for 2 hours.
 // Source: Sports Game Odds (1 game per request), falling back to The Odds API (~2 credits).
-import { adminClient, json, oddsApiId } from '../lib/server.mjs';
+import { adminClient, json, resolveOddsApiId } from '../lib/server.mjs';
+import { meteredFetch } from '../lib/meter.mjs';
 import { oddsKey } from '../lib/env.mjs';
 import { norm } from '../lib/espn.mjs';
 import { LADDER_VERSION, findSgoEvent, hasSgo, parseOuProps, parseTdProps, vetProps } from '../lib/sgo.mjs';
@@ -32,11 +33,13 @@ async function fromSgo(sb, game) {
   return any ? { ...props, source: 'sports_game_odds', ladder: LADDER_VERSION } : null;
 }
 
-async function fromOddsApi(game) {
+async function fromOddsApi(sb, game) {
   const key = oddsKey();
-  if (!key || game.is_demo || !oddsApiId(game)) return null;
-  const url = `https://api.the-odds-api.com/v4/sports/${game.sport_key}/events/${oddsApiId(game)}/odds?apiKey=${key}&regions=us&markets=player_anytime_td,player_1st_td&oddsFormat=american`;
-  const res = await fetch(url);
+  if (!key || game.is_demo || !game.sport_key.startsWith('americanfootball')) return null;
+  const id = await resolveOddsApiId(sb, game);
+  if (!id) return null;
+  const url = `https://api.the-odds-api.com/v4/sports/${game.sport_key}/events/${id}/odds?apiKey=${key}&regions=us&markets=player_anytime_td,player_1st_td&oddsFormat=american`;
+  const res = await meteredFetch('odds_api', 'props', 2, url);
   if (!res.ok) throw new Error(`Odds API props ${res.status}`);
   const ev = await res.json();
   const out = { anytime: new Map(), first: new Map() };
@@ -100,7 +103,7 @@ export default async (req) => {
   }
   if (!props) {
     try {
-      props = await fromOddsApi(game);
+      props = await fromOddsApi(sb, game);
     } catch (e) {
       errors.push(e.message);
     }

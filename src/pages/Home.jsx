@@ -5,6 +5,7 @@ import { SPORTS } from '../lib/sports.js';
 import { CHARACTERS, preloadSprites } from '../lib/characters.js';
 import CharacterPicker from '../components/CharacterPicker.jsx';
 import { todayBounds } from '../lib/day.js';
+import { shortDate } from '../lib/format.js';
 import LengthPicker from '../components/LengthPicker.jsx';
 import StartPlaying, { goToStart } from '../components/StartPlaying.jsx';
 import AccountButton, { AccountSheet } from '../components/AccountSheet.jsx';
@@ -25,7 +26,9 @@ import { useToast } from '../components/Toasts.jsx';
 import { supabase } from '../lib/supabase.js';
 
 // "Until tonight's games end": the room ends when the last game on its slate goes final.
-async function applyLength(seat, length, sports, day) {
+// Only games that can be picked count: sports with no lines today (frozen) and games with no
+// prices are skipped, so a room never ends on a game nobody could bet.
+async function applyLength(seat, length, sports, day, frozen = []) {
   if (length !== 'last') {
     if (length) await api.setGameLength(seat, length);
     return;
@@ -33,8 +36,9 @@ async function applyLength(seat, length, sports, day) {
   const { data } = await supabase
     .from('bbc_games')
     .select('id')
-    .in('sport_key', sports)
+    .in('sport_key', sports.filter((k) => !frozen.includes(k)).concat(sports.every((k) => frozen.includes(k)) ? ['none'] : []))
     .eq('completed', false)
+    .not('odds_updated_at', 'is', null)
     .gte('commence_time', day.from)
     .lt('commence_time', day.until)
     .order('commence_time', { ascending: false })
@@ -54,6 +58,12 @@ function HostForm() {
   const [bank, setBank] = useState(1000);
   const [length, setLength] = useState('last');
   const [busy, setBusy] = useState(false);
+  // sports with no lines right now (the odds feed for them is used up) and when they're back
+  const [status, setStatus] = useState({ frozen: [], lines_back: null });
+  useEffect(() => {
+    api.boardStatus(SPORTS.map((x) => x.key)).then((r) => r?.ok && setStatus({ frozen: r.frozen || [], lines_back: r.lines_back || null })).catch(() => {});
+  }, []);
+  const frozenPicked = sports.filter((k) => status.frozen.includes(k));
   const toggle = (k) => setSports((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
   const submit = async (e) => {
     e.preventDefault();
@@ -66,7 +76,7 @@ function HostForm() {
       // A room is one game night: today's slate in this device's time zone.
       const day = todayBounds();
       await api.setGameDay(seat, day.from, day.until);
-      await applyLength(seat, length, sports, day);
+      await applyLength(seat, length, sports, day, status.frozen);
       await api.setAutoCalls(seat, true); // Quick Calls on: the easiest way for anyone to play along
       nav(`/r/${r.code}`);
     } catch (err) {
@@ -90,11 +100,17 @@ function HostForm() {
         <legend>Sports on the board</legend>
         <div className="chip-row wrap">
           {SPORTS.map((s) => (
-            <button type="button" key={s.key} className={`chip ${sports.includes(s.key) ? 'on' : ''}`} aria-pressed={sports.includes(s.key)} onClick={() => toggle(s.key)}>
+            <button type="button" key={s.key} className={`chip ${sports.includes(s.key) ? 'on' : ''} ${status.frozen.includes(s.key) ? 'off-today' : ''}`} aria-pressed={sports.includes(s.key)} onClick={() => toggle(s.key)}>
               {s.short}
+              {status.frozen.includes(s.key) && <small> · off</small>}
             </button>
           ))}
         </div>
+        {frozenPicked.length > 0 && (
+          <p className="hint warn">
+            No {frozenPicked.map((k) => SPORTS.find((x) => x.key === k)?.short || k).join(' or ')} picks {status.lines_back ? `until ${shortDate(status.lines_back)}` : 'today'}. Their games show on the board, but nobody can pick them.
+          </p>
+        )}
       </fieldset>
       <fieldset className="field">
         <legend>Starting Bucks</legend>

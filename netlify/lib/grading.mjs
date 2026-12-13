@@ -14,6 +14,7 @@ import { anthropicKey, oddsKey } from './env.mjs';
 import { ESPN_PATHS, etDate, fetchScoreboard, fetchSummary, fetchSummaryJson, firstTouchdownScorer, matchEvent, norm, personKey, lastInitial } from './espn.mjs';
 import { ensureEspnId, readLive } from './calls.mjs';
 import { oddsApiId, ourNames } from './espn-odds.mjs';
+import { BudgetError, meteredFetch } from './meter.mjs';
 import { fetchEventById, fetchEventsInWindow, hasSgo, matchSgoEvent, parseResult } from './sgo.mjs';
 
 // Typical game length (minutes) before it's worth checking the paid sources for a final.
@@ -31,6 +32,33 @@ export const EXPECTED_MINUTES = {
 const MIN = 60_000;
 const nearEnd = (g, now = Date.now()) =>
   now - new Date(g.commence_time).getTime() >= (EXPECTED_MINUTES[g.sport_key] || 150) * MIN;
+
+// Paid settle attempts back off per game (5, 15, 60 minutes, then 2, 4, 8 hours) and stop after
+// that, or once a game is 3 days old: a postponed game or one no feed can match mustn't keep
+// spending credits. ESPN (free) keeps trying, and the host can enter the final score.
+const SETTLE_BACKOFF_MIN = [5, 15, 60, 120, 240, 480];
+export const paidSettleDue = (g, now = Date.now()) =>
+  (g.settle_attempts || 0) < SETTLE_BACKOFF_MIN.length &&
+  (!g.settle_next_at || new Date(g.settle_next_at).getTime() <= now) &&
+  now - new Date(g.commence_time).getTime() < 3 * 86_400_000;
+// A feed saying "still going" isn't a failed try: check again in 10 minutes without spending one of
+// the game's tries, until 4 hours past its expected end (then it counts like any other try).
+const IN_PROGRESS_RECHECK_MIN = 10;
+export const stillGoingFree = (g, now = Date.now()) =>
+  now - new Date(g.commence_time).getTime() < ((EXPECTED_MINUTES[g.sport_key] || 150) + 240) * MIN;
+async function notePaidAttempt(sb, list, now = Date.now(), { inProgress = false } = {}) {
+  for (const g of list) {
+    if (inProgress && stillGoingFree(g, now)) {
+      g.settle_next_at = new Date(now + IN_PROGRESS_RECHECK_MIN * MIN).toISOString();
+      await sb.from('bbc_games').update({ settle_next_at: g.settle_next_at }).eq('id', g.id);
+      continue;
+    }
+    const n = (g.settle_attempts || 0) + 1;
+    g.settle_attempts = n;
+    g.settle_next_at = new Date(now + (SETTLE_BACKOFF_MIN[n - 1] || SETTLE_BACKOFF_MIN.at(-1)) * MIN).toISOString();
+    await sb.from('bbc_games').update({ settle_attempts: n, settle_next_at: g.settle_next_at }).eq('id', g.id);
+  }
+}
 
 async function claimSport(sb, sport, column, minutes) {
   await sb.from('bbc_sport_sync').upsert({ sport_key: sport }, { onConflict: 'sport_key', ignoreDuplicates: true });
@@ -104,17 +132,27 @@ async function espnPass(sb, games, result) {
 // 2 ─ Sports Game Odds backup
 async function sgoPass(sb, games, result) {
   if (!hasSgo()) return;
-  const due = games.filter(
-    (g) => !g.completed && nearEnd(g) && (!g.sgo_checked_at || Date.now() - new Date(g.sgo_checked_at).getTime() > 5 * MIN),
-  );
+  // A game SGO can't match gets 2 SGO tries; the rest are left for The Odds API.
+  const due = games.filter((g) => !g.completed && !g.is_demo && nearEnd(g) && paidSettleDue(g) && (g.sgo_event_id || (g.settle_attempts || 0) < 2));
   for (const g of due.slice(0, 5)) {
     try {
       await sb.from('bbc_games').update({ sgo_checked_at: new Date().toISOString() }).eq('id', g.id);
-      let event = g.sgo_event_id ? await fetchEventById(g.sgo_event_id) : null;
-      if (!event) {
-        const t = new Date(g.commence_time).getTime();
-        const events = await fetchEventsInWindow(g.sport_key, new Date(t - 30 * MIN).toISOString(), new Date(t + 30 * MIN).toISOString());
-        event = matchSgoEvent(events, g)?.event || null;
+      let event = null;
+      let called = true; // count the try only if a call went out (the guard saying no costs nothing)
+      let going = false; // the feed found the game and says it's still on
+      try {
+        event = g.sgo_event_id ? await fetchEventById(g.sgo_event_id, 'settle') : null;
+        if (!event) {
+          const t = new Date(g.commence_time).getTime();
+          const events = await fetchEventsInWindow(g.sport_key, new Date(t - 30 * MIN).toISOString(), new Date(t + 30 * MIN).toISOString(), 'settle');
+          event = matchSgoEvent(events, g)?.event || null;
+        }
+        going = !!event && !parseResult(event, g).completed;
+      } catch (e) {
+        if (e instanceof BudgetError) called = false;
+        throw e;
+      } finally {
+        if (called) await notePaidAttempt(sb, [g], Date.now(), { inProgress: going });
       }
       if (!event) continue;
       const r = parseResult(event, g);
@@ -122,6 +160,7 @@ async function sgoPass(sb, games, result) {
       if (r.completed) result.finals.push(`${g.away_team} @ ${g.home_team} (sgo)`);
     } catch (e) {
       result.errors.push(`sgo ${g.id}: ${e.message}`);
+      if (e instanceof BudgetError) break;
     }
   }
 }
@@ -131,20 +170,32 @@ async function oddsApiPass(sb, games, result) {
   const key = oddsKey();
   if (!key) return;
   const bySport = {};
-  for (const g of games) if (!g.completed && !g.is_demo && oddsApiId(g) && nearEnd(g) && Date.now() - new Date(g.commence_time).getTime() > (EXPECTED_MINUTES[g.sport_key] + 15) * MIN) (bySport[g.sport_key] ||= []).push(g);
+  for (const g of games) {
+    if (g.completed || g.is_demo || !oddsApiId(g) || !nearEnd(g) || !paidSettleDue(g)) continue;
+    if (Date.now() - new Date(g.commence_time).getTime() > (EXPECTED_MINUTES[g.sport_key] + 15) * MIN) (bySport[g.sport_key] ||= []).push(g);
+  }
   for (const [sport, list] of Object.entries(bySport)) {
     try {
       let finished = list;
       if (await claimSport(sb, sport, 'odds_live_checked_at', 5)) {
-        const res = await fetch(`https://api.the-odds-api.com/v4/sports/${sport}/scores?apiKey=${key}&dateFormat=iso`);
-        if (!res.ok) throw new Error(`Odds API live ${res.status}`);
+        const res = await meteredFetch('odds_api', 'settle', 1, `https://api.the-odds-api.com/v4/sports/${sport}/scores?apiKey=${key}&dateFormat=iso`);
+        if (!res.ok) {
+          await notePaidAttempt(sb, list);
+          throw new Error(`Odds API live ${res.status}`);
+        }
         const live = await res.json();
         result.credits += 1;
         const liveIds = new Set(live.filter((e) => !e.completed).map((e) => e.id));
         finished = list.filter((g) => !liveIds.has(oddsApiId(g)));
+        // still going: re-check soon without using a try; the rest count as a try
+        await notePaidAttempt(sb, list.filter((g) => liveIds.has(oddsApiId(g))), Date.now(), { inProgress: true });
+        await notePaidAttempt(sb, finished);
       } else continue;
       if (!finished.length || !(await claimSport(sb, sport, 'odds_final_checked_at', 10))) continue;
-      const res = await fetch(`https://api.the-odds-api.com/v4/sports/${sport}/scores?apiKey=${key}&daysFrom=1&dateFormat=iso`);
+      // daysFrom reaches back far enough for the oldest game (up to The Odds API's limit of 3)
+      const oldest = Math.max(...finished.map((g) => Date.now() - new Date(g.commence_time).getTime()));
+      const daysFrom = Math.min(3, Math.max(1, Math.ceil(oldest / 86_400_000)));
+      const res = await meteredFetch('odds_api', 'settle', 2, `https://api.the-odds-api.com/v4/sports/${sport}/scores?apiKey=${key}&daysFrom=${daysFrom}&dateFormat=iso`);
       if (!res.ok) throw new Error(`Odds API final ${res.status}`);
       const done = await res.json();
       result.credits += 2;
@@ -252,7 +303,7 @@ async function aiPass(sb, games, result) {
       const summary = g.espn_event_id ? await fetchSummary(g.sport_key, g.espn_event_id).catch(() => null) : null;
       let sgoTds = null;
       if (players.some((p) => p.market === 'player_td') && g.sgo_event_id && hasSgo()) {
-        const ev = await fetchEventById(g.sgo_event_id).catch(() => null);
+        const ev = await fetchEventById(g.sgo_event_id, 'settle').catch(() => null);
         if (ev) sgoTds = parseResult(ev, g).playerTds;
       }
       if (!summary && !sgoTds) {

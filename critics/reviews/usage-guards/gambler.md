@@ -1,0 +1,49 @@
+# Gambler: usage guards for the paid odds feeds (PR #4)
+
+The gate does what it says when a feed is out. On the preview, `/api/health` shows The Odds API at 0/500 and SGO at 0/2,500, both paused. I ran `POST /api/odds` for NFL, college hoops and UFC. The Odds API call was refused before it went out ("usage quota guard: out of credits"), and ESPN refreshed 14 NFL games and added 20 college hoops games for free. All 14 NFL lines in the shared database were 0.0 hours old and DraftKings-sourced. Tonight's UFC card is still sitting on 170-hour-old numbers, and it's correctly locked rather than bettable. The cost estimates match how The Odds API bills: 3 for h2h, spreads and totals; 2 for the TD props; 1 for scores and 2 with `daysFrom`. The status checks (`/v4/sports`, `/events`) are free. `bbc_api_take` is atomic, so two phones can't both squeeze past the cap. When the gate says no, live fails closed with a refund. `npm test` passes (98/98). Client and server use the same 12h rule.
+
+Where it still leaks:
+
+- **Settling bets has no limit, so it's the new way to burn credits.** `settle` skips both pacing and the reserve (`cap = spentToday + remaining`), and the grader runs every 2 minutes. Take any game with a pending bet that never shows as final: a postponed or cancelled game, a scratched UFC bout, an ESPN miss, or anything more than 24h old that has dropped out of `scores?daysFrom=1`. ESPN's postponed status sets `live_state='post'` but never `completed`, and nothing in the code handles postponed or cancelled games. For that game, `oddsApiPass` spends 1 credit every 5 minutes plus 2 every 10 minutes per sport, about 24 credits an hour, forever. That's the whole 500-credit month in about 20 hours. On SGO, `sgoPass` spends 20 entities every 5 minutes when the game has no event id. The reserve is meant for settling, but it can't protect settling when one stuck game drains it, so every other game's settlement starves. This PR makes it worse: `resolveOddsApiId` now gives ESPN-made games an `odds_api_id`, which makes them eligible for this loop. Even without a stuck game, a 10-fight UFC card costs about 3 credits per 10 minutes for 4 to 5 hours, roughly 80 credits, which is a sixth of the month on one night.
+- **The 12h lock on far games leaves stale look-ahead lines open.** "Their lines barely move" isn't true. Look-ahead lines move hardest on injury news: a QB hurt on Sunday changes Thursday's and next Sunday's lines within minutes. ESPN only covers today plus two ET days, so Thursday's game on Monday and all of next week's slate come only from The Odds API. The plan says those refresh every 6 hours. In practice the budget only allows a paid sync or two a day (see below). For those games there's also no rule for a pulled line: if every book takes the game off the board, the paid sync filters it out, the row keeps its old number, and it stays bettable until 12h is up. The ESPN path locks a pulled game straight away; this path doesn't. In the ESPN backup review I asked for a lock at about 2h, and this goes the other way.
+- **Priorities limit how much each kind of work spends; they don't reserve anything.** Lines, props and live all count against one daily total, and whatever runs first takes its share first. I ran the numbers for January with 470 credits usable. On a Sunday (NFL playoffs) the caps are lines 9, props 14, live 19. A Tuesday gets lines 5. That's about one 3-credit line sync a day across all nine sports. MMA wants a sync every 2 hours, so it can take the whole lines share overnight. If lines and props spend early, live gets the rest. Live at 19 credits is about 6 live windows for the whole site on a playoff Sunday, and fewer if anything else spent first. The 6-hour and 2-hour schedules in the plan can't be paid for.
+- **Races between phones undercount.** `noteEntities` reads `day_spent` in one query and writes it back in another. If a phone's `bbc_api_take` lands in between, that take's entities are wiped from the count. It overwrites `remaining` the same way.
+- **The top-up check can be fooled.** For SGO, `remaining` is our own estimate (it gets reduced locally after every call). If SGO's usage endpoint lags or counts differently by more than 20 entities, the 15-minute check reads that as a top-up. It resets today's spend to 0 and clears the alert flags, so pacing starts over and the 75% and 90% emails can go out again.
+- **Smaller things:**
+  - A per-minute 429 pauses the provider for an hour, settling included, and the reason it records is "out of credits".
+  - The paid sync writes its number for a second or two before ESPN writes over it. If ESPN errors at that point, a game DraftKings has pulled reopens on the Odds API price until the next ESPN pass.
+  - A row with no reading yet gets an unlimited cap.
+  - `usage_alerts` is false on the preview.
+  - Both reset days are assumed to be the 1st. If that's wrong, the "last day" rule (today's share is 100%) spends everything one day early.
+
+```json
+{
+  "critic": "gambler",
+  "approve": false,
+  "would_play": true,
+  "would_share": false,
+  "score": 6,
+  "one_liner": "The gate really does shut the meter off and the DK lines are fresh every 5 minutes, but one postponed game with a bet on it still eats the month, and next week's lines can sit stale for 12 hours.",
+  "loved": [
+    "Out means out: the Odds API call is refused before it's made, and SGO is paused too",
+    "ESPN DraftKings lines every 5 minutes for free; every NFL line on the board was 0.0h old",
+    "Atomic bbc_api_take, so phones can't race past the cap",
+    "Cost estimates match how The Odds API bills; the status checks are free endpoints",
+    "Live fails closed with a refund and Go live is hidden when there's no room",
+    "A pulled DraftKings line on an ESPN game still locks straight away; the stale UFC card stays locked",
+    "Client and SQL lock rules are identical"
+  ],
+  "issues": [
+    { "severity": "blocker", "where": "meter.decide settle lane + grading oddsApiPass/sgoPass", "issue": "Settling is unlimited (skips pacing and the reserve) and never gives up. A postponed or cancelled game, a scratched bout, an unmatched game, or one more than 24h old that has dropped out of daysFrom=1 stays not-final with a pending bet and costs about 24 Odds API credits an hour, or 20 SGO entities every 5 minutes, forever. That drains the month and the reserve and starves settlement for every other game. resolveOddsApiId now adds ESPN-made games to this loop", "fix": "Back off per game (5, 15, 60 minutes, then stop) and stop paid settle attempts after N tries or 3 days (use daysFrom=3 when the game is older than a day). Treat ESPN postponed/canceled as void or hand it to the host. Give settle a daily cap (for example today's share plus the reserve) instead of Infinity" },
+    { "severity": "major", "where": "format.linesStale / bbc_place_bet (migration 028)", "issue": "Games more than 2 days out and outside ESPN's 3-day window (TNF on Monday, next week's slate) stay bettable on Odds API numbers up to 12h old. Look-ahead lines move hard on injury news, and a game every book has pulled keeps its old price because the paid sync filters it out", "fix": "Keep the 3h lock, or no more than the cadence the budget can really pay for. Lock Odds-API-only games the latest paid sync no longer prices, the same way the ESPN path does" },
+    { "severity": "major", "where": "meter PRIORITY_SHARE / syncOdds cadence", "issue": "The shares limit spending on one shared daily total but reserve nothing, so whatever runs first spends first. On a 500-credit plan a January Sunday gives live about 19 credits (around 6 windows site-wide, fewer if lines or props ran first). A Tuesday gives lines about 5 credits, about one sync across all sports, and MMA's 2-hour schedule can take all of it", "fix": "Keep separate daily counters per priority, or hold live's share back on game days. Budget line syncs per sport (and drop MMA to 6h or so), and size the schedules in the plan to what the budget can actually pay for" },
+    { "severity": "minor", "where": "meter.noteEntities", "issue": "The read-then-write update to day_spent and remaining loses other phones' takes that land in between, so the count comes out low", "fix": "Do the adjustment in SQL: day_spent = greatest(0, day_spent + delta), remaining = remaining - actual" },
+    { "severity": "minor", "where": "meter.recordReading toppedUp", "issue": "SGO's remaining is our local estimate, so a gap of more than 20 against SGO's usage endpoint looks like a top-up. That resets today's spend and clears the alerts (pacing starts over and emails repeat)", "fix": "Only count a top-up when plan_total changes, the reading is the provider's own and current-entities drops, or the reset date has passed" },
+    { "severity": "minor", "where": "meteredFetch OUT regex", "issue": "A per-minute 429 pauses the provider for an hour, settling included, and records it as 'out of credits'", "fix": "On a 429 with credits left, back off for a minute or two and record it as a rate limit" },
+    { "severity": "minor", "where": "syncOdds paid-then-ESPN", "issue": "The Odds API price is live for a second or two every sync. If ESPN errors at that point, a game DraftKings has pulled reopens on another book's number", "fix": "For games ESPN covers, write the paid sync without odds_updated_at, or skip games that have an espn_event_id" },
+    { "severity": "minor", "where": "decide 'no reading yet'; alerts; reset day", "issue": "Unlimited cap before the first reading. Alerts aren't configured on the preview. The reset day assumes the 1st, and the 'last day' rule then spends 100% of the share", "fix": "Check the provider for free before the first paid call. Set RESEND_API_KEY and ALERT_EMAIL in prod. Check ODDS_API_RESET_DAY and SGO_RESET_DAY against the billing cycles" }
+  ],
+  "previous_issues": [],
+  "rooms_created": []
+}
+```

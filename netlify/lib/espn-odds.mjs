@@ -126,6 +126,13 @@ export function findEspnGame(events, game) {
   return m ? { ...m.item, flipped: m.flipped } : null;
 }
 
+// The Odds API's event (from its free event list) for one of our games, or null.
+export function matchOddsEvent(events, game) {
+  const t = new Date(game.commence_time).getTime();
+  const near = (events || []).filter((e) => Math.abs(new Date(e.commence_time).getTime() - t) < 3 * 3600_000);
+  return bestMatch(near, (e) => pairMatch(e.home_team, e.away_team, game.home_team, game.away_team), (e) => apart(e.commence_time, game.commence_time))?.item || null;
+}
+
 async function fetchDay(sportKey, yyyymmdd) {
   const cfg = ESPN_PATHS[sportKey];
   if (!cfg) return [];
@@ -170,11 +177,11 @@ export async function syncEspnOdds(sb, sport, now = Date.now()) {
     if (!lines) {
       // DraftKings has pulled this game's lines (usually breaking news): lock it now rather than
       // leave the old number up. The lines stay on the card; picks reopen when ESPN posts again.
-      updates.push({ id: g.id, odds_updated_at: null, espn_event_id: e.espnId });
+      updates.push({ id: g.id, odds_updated_at: null, espn_event_id: e.espnId, odds_source: 'espn' });
       continue;
     }
     const times = Object.fromEntries(Object.keys(lines.odds).map((k) => [k, at]));
-    const row = { id: g.id, odds: lines.odds, odds_times: times, bookmaker: lines.bookmaker, odds_updated_at: at, espn_event_id: e.espnId };
+    const row = { id: g.id, odds: lines.odds, odds_times: times, bookmaker: lines.bookmaker, odds_updated_at: at, espn_event_id: e.espnId, odds_source: 'espn' };
     // a kickoff ESPN has moved (flexed, weather) moves here too, so picks close at the real start
     if (Math.abs(new Date(e.date).getTime() - new Date(g.commence_time).getTime()) > 5 * 60_000) row.commence_time = new Date(e.date).toISOString();
     updates.push(row);
@@ -201,6 +208,7 @@ export async function syncEspnOdds(sb, sport, now = Date.now()) {
       is_demo: false,
       odds_updated_at: at,
       espn_event_id: e.espnId,
+      odds_source: 'espn',
     });
   }
   // updates touch only the odds columns of existing rows

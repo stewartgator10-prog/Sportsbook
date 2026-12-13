@@ -4,6 +4,7 @@
 import { sgoKey } from './env.mjs';
 import { norm, personKey } from './espn.mjs';
 import { splitTeam } from '../../src/lib/teams.js';
+import { meteredFetch, noteEntities } from './meter.mjs';
 
 // Players who won't play: injured reserve, out, suspended, PUP / NFI lists. Questionable and
 // doubtful players keep their lines with a tag.
@@ -52,27 +53,35 @@ export const SGO_LEAGUES = {
 
 export const hasSgo = () => !!sgoKey();
 
-async function sgo(path) {
+// SGO bills per event returned ("entities"). Every request goes through the usage guards with
+// an estimate (1 for one event, the page limit for a window) and is trued up after.
+async function sgo(path, priority, estimate) {
   const key = sgoKey();
   if (!key) return null;
-  const res = await fetch(`${BASE}${path}`, { headers: { 'x-api-key': key } });
+  const res = await meteredFetch('sgo', priority, estimate, `${BASE}${path}`, { headers: { 'x-api-key': key } });
   if (!res.ok) throw new Error(`Sports Game Odds ${res.status}: ${(await res.text()).slice(0, 160)}`);
   const j = await res.json();
-  return j?.data || [];
+  const data = j?.data || [];
+  await noteEntities(priority, estimate, data.length).catch(() => {});
+  return data;
 }
 
-export async function fetchEventById(eventId) {
-  const data = await sgo(`/events?eventIDs=${encodeURIComponent(eventId)}`);
+// priority: 'settle' (grading), 'live' (live windows) or 'props' (pregame player picks)
+export async function fetchEventById(eventId, priority = 'props') {
+  const data = await sgo(`/events?eventIDs=${encodeURIComponent(eventId)}`, priority, 1);
   return data?.[0] || null;
 }
 
 // Every match in a time window (one request maps a whole kickoff slot).
-export async function fetchEventsInWindow(sportKey, fromIso, toIso) {
+const WINDOW_LIMIT = 20;
+export async function fetchEventsInWindow(sportKey, fromIso, toIso, priority = 'props') {
   const league = SGO_LEAGUES[sportKey];
   if (!league) return [];
   return (
     (await sgo(
-      `/events?leagueID=${league}&type=match&startsAfter=${encodeURIComponent(fromIso)}&startsBefore=${encodeURIComponent(toIso)}&limit=20`,
+      `/events?leagueID=${league}&type=match&startsAfter=${encodeURIComponent(fromIso)}&startsBefore=${encodeURIComponent(toIso)}&limit=${WINDOW_LIMIT}`,
+      priority,
+      WINDOW_LIMIT,
     )) || []
   );
 }
@@ -189,14 +198,14 @@ export function parseResult(event, game) {
 
 // The SGO event for one of our games. Uses the cached event ID when we have it; otherwise one
 // request maps the whole kickoff slot and remembers every match so later lookups cost 1.
-export async function findSgoEvent(sb, game) {
+export async function findSgoEvent(sb, game, priority = 'props') {
   if (!hasSgo()) return null;
-  let event = game.sgo_event_id ? await fetchEventById(game.sgo_event_id) : null;
+  let event = game.sgo_event_id ? await fetchEventById(game.sgo_event_id, priority) : null;
   if (event) return event;
   const t = new Date(game.commence_time).getTime();
   const from = new Date(t - 45 * 60_000).toISOString();
   const to = new Date(t + 45 * 60_000).toISOString();
-  const events = await fetchEventsInWindow(game.sport_key, from, to);
+  const events = await fetchEventsInWindow(game.sport_key, from, to, priority);
   const { data: slot } = await sb
     .from('bbc_games')
     .select('id, sport_key, home_team, away_team, commence_time')

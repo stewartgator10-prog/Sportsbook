@@ -6,9 +6,16 @@ export const round2 = (n) => Math.round(n * 100) / 100;
 
 // A pregame line nobody has refreshed in 3 hours can't be bet (the server refuses it too):
 // the odds feeds are down and nothing newer has come in.
+// Pregame lines older than this can't be bet (the server checks the same): 3 hours, or 7 hours
+// for games more than 2 days out, which refresh every 6 hours.
 export const STALE_LINES_MS = 3 * 3600_000;
-export const linesStale = (game, now = Date.now()) =>
-  !game?.is_demo && (!game?.odds_updated_at || now - new Date(game.odds_updated_at).getTime() > STALE_LINES_MS);
+export const STALE_FAR_MS = 7 * 3600_000;
+export const linesStale = (game, now = Date.now()) => {
+  if (game?.is_demo) return false;
+  if (!game?.odds_updated_at) return true;
+  const far = new Date(game.commence_time).getTime() > now + 2 * 86_400_000;
+  return now - new Date(game.odds_updated_at).getTime() > (far ? STALE_FAR_MS : STALE_LINES_MS);
+};
 
 export function fmtBucks(n) {
   const v = Number(n || 0);
@@ -87,3 +94,8 @@ export function timeAgo(iso) {
 
 export const AVATARS = ['🐐', '🦈', '🐻', '🦅', '🐯', '🐺', '🦬', '🔥', '🍀', '🎲', '🧢', '🍕'];
 export const REACTIONS = ['🔥', '😂', '🧊', '💀', '🙏', '🐐'];
+
+// "2027-01-01" -> "Jan 1" (a calendar date, no time zone shift)
+export function shortDate(ymd) {
+  return new Date(`${ymd}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
