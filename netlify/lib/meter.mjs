@@ -259,7 +259,7 @@ export async function usageReport({ sb = adminClient() } = {}) {
       spent_today: row.day === today ? row.day_spent : 0,
       spent_today_by: row.day === today ? row.day_by : {},
       todays_allowance: allowance == null ? null : Math.floor(allowance),
-      todays_slices: allowance == null ? null : Object.fromEntries(Object.entries(SLICES).map(([k, f]) => [k, Math.floor(allowance * f) + (k === 'settle' ? reserve : 0)])),
+      todays_slices: allowance == null ? null : Object.fromEntries(Object.entries(SLICES).map(([k, f]) => [k, Math.min(row.remaining, Math.floor(allowance * f) + (k === 'settle' ? reserve : 0))])),
       reserve,
       resets_on: nextReset(Date.now(), resetDay),
       paused: row.paused_until && new Date(row.paused_until) > new Date() ? { until: row.paused_until, reason: row.pause_reason } : null,
