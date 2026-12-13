@@ -123,13 +123,16 @@ export async function recordReading(sb, provider, { remaining, used }) {
   await sb.from('bbc_api_usage').update(patch).eq('provider', provider);
   const next = { ...row, ...patch };
   const period = periodOf(provider, now);
-  for (const level of alertsDue(next, period)) {
+  // one email for the highest level crossed (a first reading at 95% doesn't send two)
+  const due = alertsDue(next, period);
+  if (due.length) {
+    const level = Math.max(...due);
     const sent = await sendUsageAlert({ provider, label: PROVIDERS[provider].label, unit: PROVIDERS[provider].unit, level, row: next, resetOn: period }).catch((e) => {
       console.error('usage alert', provider, level, e.message);
       return false;
     });
     if (sent) {
-      next.alerts = { ...(next.alerts || {}), [level]: period };
+      next.alerts = { ...(next.alerts || {}), ...Object.fromEntries(ALERT_LEVELS.filter((l) => l <= level).map((l) => [l, period])) };
       await sb.from('bbc_api_usage').update({ alerts: next.alerts }).eq('provider', provider);
     }
   }
