@@ -14,6 +14,7 @@ import { anthropicKey, oddsKey } from './env.mjs';
 import { ESPN_PATHS, etDate, fetchScoreboard, fetchSummary, fetchSummaryJson, firstTouchdownScorer, matchEvent, norm, personKey, lastInitial } from './espn.mjs';
 import { ensureEspnId, readLive } from './calls.mjs';
 import { oddsApiId, ourNames } from './espn-odds.mjs';
+import { BudgetError, meteredFetch } from './meter.mjs';
 import { fetchEventById, fetchEventsInWindow, hasSgo, matchSgoEvent, parseResult } from './sgo.mjs';
 
 // Typical game length (minutes) before it's worth checking the paid sources for a final.
@@ -110,10 +111,10 @@ async function sgoPass(sb, games, result) {
   for (const g of due.slice(0, 5)) {
     try {
       await sb.from('bbc_games').update({ sgo_checked_at: new Date().toISOString() }).eq('id', g.id);
-      let event = g.sgo_event_id ? await fetchEventById(g.sgo_event_id) : null;
+      let event = g.sgo_event_id ? await fetchEventById(g.sgo_event_id, 'settle') : null;
       if (!event) {
         const t = new Date(g.commence_time).getTime();
-        const events = await fetchEventsInWindow(g.sport_key, new Date(t - 30 * MIN).toISOString(), new Date(t + 30 * MIN).toISOString());
+        const events = await fetchEventsInWindow(g.sport_key, new Date(t - 30 * MIN).toISOString(), new Date(t + 30 * MIN).toISOString(), 'settle');
         event = matchSgoEvent(events, g)?.event || null;
       }
       if (!event) continue;
@@ -122,6 +123,7 @@ async function sgoPass(sb, games, result) {
       if (r.completed) result.finals.push(`${g.away_team} @ ${g.home_team} (sgo)`);
     } catch (e) {
       result.errors.push(`sgo ${g.id}: ${e.message}`);
+      if (e instanceof BudgetError) break;
     }
   }
 }
@@ -136,7 +138,7 @@ async function oddsApiPass(sb, games, result) {
     try {
       let finished = list;
       if (await claimSport(sb, sport, 'odds_live_checked_at', 5)) {
-        const res = await fetch(`https://api.the-odds-api.com/v4/sports/${sport}/scores?apiKey=${key}&dateFormat=iso`);
+        const res = await meteredFetch('odds_api', 'settle', 1, `https://api.the-odds-api.com/v4/sports/${sport}/scores?apiKey=${key}&dateFormat=iso`);
         if (!res.ok) throw new Error(`Odds API live ${res.status}`);
         const live = await res.json();
         result.credits += 1;
@@ -144,7 +146,7 @@ async function oddsApiPass(sb, games, result) {
         finished = list.filter((g) => !liveIds.has(oddsApiId(g)));
       } else continue;
       if (!finished.length || !(await claimSport(sb, sport, 'odds_final_checked_at', 10))) continue;
-      const res = await fetch(`https://api.the-odds-api.com/v4/sports/${sport}/scores?apiKey=${key}&daysFrom=1&dateFormat=iso`);
+      const res = await meteredFetch('odds_api', 'settle', 2, `https://api.the-odds-api.com/v4/sports/${sport}/scores?apiKey=${key}&daysFrom=1&dateFormat=iso`);
       if (!res.ok) throw new Error(`Odds API final ${res.status}`);
       const done = await res.json();
       result.credits += 2;
@@ -252,7 +254,7 @@ async function aiPass(sb, games, result) {
       const summary = g.espn_event_id ? await fetchSummary(g.sport_key, g.espn_event_id).catch(() => null) : null;
       let sgoTds = null;
       if (players.some((p) => p.market === 'player_td') && g.sgo_event_id && hasSgo()) {
-        const ev = await fetchEventById(g.sgo_event_id).catch(() => null);
+        const ev = await fetchEventById(g.sgo_event_id, 'settle').catch(() => null);
         if (ev) sgoTds = parseResult(ev, g).playerTds;
       }
       if (!summary && !sgoTds) {

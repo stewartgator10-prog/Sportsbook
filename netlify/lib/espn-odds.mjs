@@ -126,6 +126,13 @@ export function findEspnGame(events, game) {
   return m ? { ...m.item, flipped: m.flipped } : null;
 }
 
+// The Odds API's event (from its free event list) for one of our games, or null.
+export function matchOddsEvent(events, game) {
+  const t = new Date(game.commence_time).getTime();
+  const near = (events || []).filter((e) => Math.abs(new Date(e.commence_time).getTime() - t) < 3 * 3600_000);
+  return bestMatch(near, (e) => pairMatch(e.home_team, e.away_team, game.home_team, game.away_team), (e) => apart(e.commence_time, game.commence_time))?.item || null;
+}
+
 async function fetchDay(sportKey, yyyymmdd) {
   const cfg = ESPN_PATHS[sportKey];
   if (!cfg) return [];

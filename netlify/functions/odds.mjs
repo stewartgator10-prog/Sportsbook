@@ -1,6 +1,7 @@
 // POST /api/odds  { sports: ["americanfootball_nfl", …] }
 // Refreshes the shared odds cache for those sports if it is stale.
 import { adminClient, json, syncOdds, validSports } from '../lib/server.mjs';
+import { canSpend } from '../lib/meter.mjs';
 
 export default async (req) => {
   if (req.method !== 'POST') return json({ error: 'Use POST.' }, 405);
@@ -16,9 +17,10 @@ export default async (req) => {
   if (!sports.length) return json({ error: 'Pick at least one sport.' }, 400);
   try {
     const result = await syncOdds(sb, sports);
-    // sports whose lines come from the ESPN backup right now: pregame only, no live betting
-    const { data: rows } = await sb.from('bbc_sport_sync').select('sport_key, last_error').in('sport_key', sports);
-    const backup = (rows || []).filter((r) => r.last_error).map((r) => r.sport_key);
+    // Live windows need paid lines. When the usage guards say there's no room for them (out of
+    // credits, or holding the reserve for settling bets), the board hides "Go live".
+    const liveOk = await canSpend('odds_api', 'live', 3, { sb }).catch(() => false);
+    const backup = liveOk ? [] : sports;
     return json({ ok: true, demo: !process.env.ODDS_API_KEY, backup, result });
   } catch (err) {
     console.error(err);
