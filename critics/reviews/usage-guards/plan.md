@@ -22,3 +22,34 @@
 - It learned SGO (2,500, over) and paused. SGO had 0 requests today.
 - ESPN refreshed 14 NFL games and added 7 NBA games.
 - Props said "Player picks are taking the day off…".
+
+## Round 2 changes (after round-1 reviews)
+
+**Gambler blocker — settling could spend without limit:**
+- Settling now has its own slice (15% of the day, plus the reserve). It's no longer unlimited.
+- Each game backs off after a paid settle check: 5, 15, 60, 120, 240, then 480 minutes. Paid checks stop after 6 tries or 3 days; the free ESPN path keeps trying.
+- The scores lookback (`daysFrom`) matches the oldest open game (1–3 days) instead of always 3.
+
+**Gambler majors:**
+- Far-game lock is now **7 hours** (was 12), for games more than 2 days out. Within 2 days it's still 3 hours.
+- A game The Odds API priced but no longer lists (pulled or moved) locks right away.
+- **Per-priority slices** replace the shared percentages. Each day's allowance splits: settle 15%, live 45%, props 20%, lines 20%. A busy lines sync can't eat the live budget.
+- MMA's paid line sync is now every 6 hours like the rest.
+
+**Gambler minors:**
+- The SGO true-up is atomic (`bbc_api_adjust`).
+- Top-up detection uses the provider's own "used" count, not our estimates.
+- A 429 with credits left is a 2-minute rate-limit pause, not "out".
+- Lines ESPN owns (`odds_source = 'espn'`) aren't overwritten by the paid sync, so prices don't flip-flop between books.
+- Before the first balance reading, at most 10 units per slice per day.
+- Reset days can be set with `ODDS_API_RESET_DAY` / `SGO_RESET_DAY`.
+
+**Fan:**
+- When props are out, the board says when they're back: "🏈 Player picks … are back {date}".
+- Live games in a sport with live betting off say "live picks off today" instead of just "closed".
+
+**Casual:**
+- Fights with no lines say "No picks on this one today" instead of "paused while the odds update" forever.
+- Paused cards are greyed (buttons too), so they don't look tappable.
+
+Migration 29 (`bbc_api_usage_slices`) is applied. Migration 28 (7h far-game lock) gets applied at merge.

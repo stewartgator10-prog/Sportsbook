@@ -87,7 +87,7 @@ function LiveStrip({ game, live, now, onGoLive, going }) {
   );
 }
 
-function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayers, playersOpen, live, now, onGoLive, going, room, noLive = false }) {
+function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayers, playersOpen, live, now, onGoLive, going, room, noLive = false, frozen = false }) {
   const started = new Date(game.commence_time).getTime() <= now;
   const liveSport = LIVE_SPORTS.has(game.sport_key) && !game.is_demo && !noLive;
   const liveOpen = started && !!live?.open;
@@ -99,7 +99,7 @@ function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayer
   const draw = find('h2h', 'Draw');
   const hasScore = game.home_score !== null && game.home_score !== undefined;
   return (
-    <article className={`game ${started ? 'started' : ''} ${liveOpen ? 'live-open' : ''}`}>
+    <article className={`game ${started ? 'started' : ''} ${stale ? 'paused' : ''} ${liveOpen ? 'live-open' : ''}`}>
       <header className="game-head">
         <span className="game-time">
           {started
@@ -107,11 +107,11 @@ function GameCard({ game, selected, onPick, propCount, onShowProps, onShowPlayer
               ? 'Final'
               : liveSport
                 ? 'Live'
-                : `Live${game.live_detail ? `: ${game.live_detail}` : ''}, betting closed`
+                : `Live${game.live_detail ? `: ${game.live_detail}` : ''}, ${noLive && LIVE_SPORTS.has(game.sport_key) ? 'live betting off today' : 'betting closed'}`
             : fmtKickoff(game.commence_time)}
         </span>
         {game.is_demo && <span className="demo-tag">Demo line</span>}
-        {stale && <span className="demo-tag stale-tag">⏸ Lines updating</span>}
+        {stale && <span className="demo-tag stale-tag">{frozen ? 'No lines today' : '⏸ Lines updating'}</span>}
         {propCount > 0 && (
           <button type="button" className="link" onClick={onShowProps}>
             {propCount} prop{propCount === 1 ? '' : 's'}
@@ -213,7 +213,7 @@ function PickButton({ game, market, outcome, selected, onPick, locked, big = fal
   );
 }
 
-function SimpleCard({ game, selected, onPick, live, now, onGoLive, going, room, playersOpen, onShowPlayers, propCount, onShowProps, noLive = false }) {
+function SimpleCard({ game, selected, onPick, live, now, onGoLive, going, room, playersOpen, onShowPlayers, propCount, onShowProps, noLive = false, frozen = false }) {
   const [more, setMore] = useState(false);
   // ask once per game; while player picks are off, ask again every 30 minutes in the background
   const recheck = propsOff(game, now) ? Math.floor(now / PROPS_RECHECK_MS) : 0;
@@ -238,12 +238,12 @@ function SimpleCard({ game, selected, onPick, live, now, onGoLive, going, room, 
   const spreads = find('spreads', game.away_team) || find('spreads', game.home_team);
   const totals = find('totals', 'Over');
   return (
-    <article className={`game simple ${started ? 'started' : ''} ${liveOpen ? 'live-open' : ''}`}>
+    <article className={`game simple ${started ? 'started' : ''} ${stale ? 'paused' : ''} ${liveOpen ? 'live-open' : ''}`}>
       <header className="sg-head">
         <span className="sg-when">
-          {started ? (game.completed ? 'Final' : liveSport ? '🔴 Live now' : `🔴 Live${game.live_detail ? `: ${game.live_detail}` : ''} · picks closed`) : fmtKickoff(game.commence_time)}
+          {started ? (game.completed ? 'Final' : liveSport ? '🔴 Live now' : `🔴 Live${game.live_detail ? `: ${game.live_detail}` : ''} · ${noLive && LIVE_SPORTS.has(game.sport_key) ? 'live picks off today' : 'picks closed'}`) : fmtKickoff(game.commence_time)}
           {tag && <span className="sg-tag">{tag}</span>}
-          {stale && <span className="sg-tag stale-tag">⏸ Picks paused while the odds update</span>}
+          {stale && <span className="sg-tag stale-tag">{frozen ? 'No picks on this one today' : '⏸ Picks paused while the odds update'}</span>}
         </span>
         <h3 className="sg-title">
           {hasScore ? (
@@ -353,7 +353,7 @@ export function PropCard({ market, game, selected, onPick, now }) {
   );
 }
 
-export default function Board({ sports, games, markets, selected, onPick, demo, backup = [], syncing, now, live = {}, onGoLive, going, room = null }) {
+export default function Board({ sports, games, markets, selected, onPick, demo, backup = [], frozen = [], propsBack = null, syncing, now, live = {}, onGoLive, going, room = null }) {
   const [sport, setSport] = useState('all');
   const [showProps, setShowProps] = useState(null);
   const [showPlayers, setShowPlayers] = useState(null);
@@ -417,6 +417,11 @@ export default function Board({ sports, games, markets, selected, onPick, demo, 
       </div>
       )}
       {room?.games_from && <p className="slate-note">🗓️ Tonight&apos;s games</p>}
+      {propsBack && slate.some((g) => PROP_SPORTS.has(g.sport_key) && !g.is_demo) && (
+        <p className="notice">
+          🏈 Player picks (who scores, yards, points) are back {new Date(`${propsBack}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}. Pick who wins, by how much, or the total for now.
+        </p>
+      )}
       {demo && (
         <p className="notice">Demo lines: the host hasn't connected live odds yet. Everything still works, and games finish 45 minutes after they start.</p>
       )}
@@ -458,6 +463,8 @@ export default function Board({ sports, games, markets, selected, onPick, demo, 
               going={going}
               room={room}
               noLive={backup.includes(g.sport_key)}
+            frozen={frozen.includes(g.sport_key)}
+              frozen={frozen.includes(g.sport_key)}
             />
           ) : (
           <GameCard
@@ -474,6 +481,7 @@ export default function Board({ sports, games, markets, selected, onPick, demo, 
             going={going}
             room={room}
             noLive={backup.includes(g.sport_key)}
+            frozen={frozen.includes(g.sport_key)}
           />
           )}
           {showPlayers === g.id && <PlayerProps game={g} room={room} selected={selected} onPick={onPick} liveOpen={!!live[g.id]?.open?.props_live} />}

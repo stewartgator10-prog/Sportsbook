@@ -6,10 +6,10 @@ export const round2 = (n) => Math.round(n * 100) / 100;
 
 // A pregame line nobody has refreshed in 3 hours can't be bet (the server refuses it too):
 // the odds feeds are down and nothing newer has come in.
-// Pregame lines older than this can't be bet (the server checks the same): 3 hours, or 12 hours
-// for games more than 2 days out, whose lines barely move and refresh every 6 hours.
+// Pregame lines older than this can't be bet (the server checks the same): 3 hours, or 7 hours
+// for games more than 2 days out, which refresh every 6 hours.
 export const STALE_LINES_MS = 3 * 3600_000;
-export const STALE_FAR_MS = 12 * 3600_000;
+export const STALE_FAR_MS = 7 * 3600_000;
 export const linesStale = (game, now = Date.now()) => {
   if (game?.is_demo) return false;
   if (!game?.odds_updated_at) return true;

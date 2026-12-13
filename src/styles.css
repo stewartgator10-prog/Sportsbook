@@ -350,6 +350,9 @@ input::placeholder, textarea::placeholder { color: #8f7fb8; }
   box-shadow: 0 5px 0 var(--ink); padding: 12px 12px 14px;
 }
 .game.started { opacity: 0.7; }
+/* lines too old to bet: greyed like a closed game, so the buttons don't look tappable */
+.game.paused { opacity: 0.7; }
+.game.paused .pick-btn, .game.paused .odds-btn { filter: grayscale(1); }
 .game-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 0.85rem; color: var(--muted); }
 .game-time { flex: 1; font-weight: 600; }
 .demo-tag { background: rgba(255, 194, 26, 0.15); color: var(--gold); border-radius: 6px; padding: 0 6px; font-size: 0.72rem; font-weight: 700; }

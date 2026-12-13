@@ -169,10 +169,10 @@ test('stale pregame lines are paused', async () => {
   assert.equal(linesStale({ odds_updated_at: '2026-12-06T15:00:00Z' }, now), true);
   assert.equal(linesStale({ odds_updated_at: null }, now), true);
   assert.equal(linesStale({ is_demo: true, odds_updated_at: null }, now), false);
-  // games more than 2 days out: 12 hours
+  // games more than 2 days out: 7 hours
   const far = '2026-12-10T01:15:00Z';
-  assert.equal(linesStale({ commence_time: far, odds_updated_at: '2026-12-06T08:00:00Z' }, now), false);
-  assert.equal(linesStale({ commence_time: far, odds_updated_at: '2026-12-06T06:00:00Z' }, now), true);
+  assert.equal(linesStale({ commence_time: far, odds_updated_at: '2026-12-06T12:00:00Z' }, now), false);
+  assert.equal(linesStale({ commence_time: far, odds_updated_at: '2026-12-06T11:00:00Z' }, now), true);
 });
 
 test('same mascot at a neutral site: full names decide which way round', async () => {

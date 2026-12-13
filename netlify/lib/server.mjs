@@ -104,13 +104,13 @@ export function mapOddsEvent(ev) {
 
 // Pregame lines. ESPN's DraftKings lines are free, so they're the main source: refreshed every
 // 5 minutes for every sport ESPN covers. The Odds API (paid) runs far less often: every 6 hours
-// for those sports (games ESPN doesn't price yet, like next week's slate, and the ids live
-// windows and props need), every 2 hours for sports ESPN doesn't cover (MMA). It runs first so
+// for every sport (games ESPN doesn't price yet, like next week's slate; MMA, which ESPN doesn't
+// cover; and the ids live windows and props need). It runs first so
 // ESPN's numbers win wherever ESPN has them. Both go through the usage guards (meter.mjs).
 export async function syncOdds(sb, sports) {
   const apiKey = oddsKey();
   const paidCovered = Number(env('ODDS_API_LINES_MINUTES') || 360);
-  const paidOther = Number(env('ODDS_TTL_MINUTES') || 120);
+  const paidOther = Number(env('ODDS_TTL_MINUTES') || 360);
   const result = {};
   for (const sport of validSports(sports)) {
     const espn = !!ESPN_PATHS[sport];
@@ -129,10 +129,24 @@ export async function syncOdds(sb, sports) {
         const events = await res.json();
         let rows = events.map(mapOddsEvent).filter((x) => x.odds.h2h || x.odds.spreads || x.odds.totals);
         rows = await reconcileEspnGames(sb, sport, rows);
-        if (rows.length) {
-          const { error } = await sb.from('bbc_games').upsert(rows, { onConflict: 'id' });
+        // games ESPN prices stay ESPN's (a game DraftKings pulled stays locked): from those rows
+        // keep only The Odds API's id
+        const { data: ours } = await sb
+          .from('bbc_games')
+          .select('id, odds_api_id, odds_source, odds_updated_at')
+          .eq('sport_key', sport)
+          .gt('commence_time', new Date().toISOString());
+        const espnOwned = new Set((ours || []).filter((g) => g.odds_source === 'espn').map((g) => g.id));
+        const paid = rows.filter((x) => !espnOwned.has(x.id)).map((x) => ({ ...x, odds_source: 'odds_api' }));
+        if (paid.length) {
+          const { error } = await sb.from('bbc_games').upsert(paid, { onConflict: 'id' });
           if (error) throw error;
         }
+        for (const x of rows) if (espnOwned.has(x.id) && x.odds_api_id) await sb.from('bbc_games').update({ odds_api_id: x.odds_api_id }).eq('id', x.id);
+        // a game priced by The Odds API that it no longer lists (pulled, or moved): lock it now
+        const listed = new Set(events.map((e) => e.id));
+        const pulled = (ours || []).filter((g) => g.odds_source !== 'espn' && g.odds_updated_at && oddsApiId(g) && !listed.has(oddsApiId(g)));
+        if (pulled.length) await sb.from('bbc_games').update({ odds_updated_at: null }).in('id', pulled.map((g) => g.id));
         await sb.from('bbc_sport_sync').update({ last_error: null }).eq('sport_key', sport);
         r.odds_api = { games: rows.length, quota_remaining: res.headers.get('x-requests-remaining') };
       } catch (err) {

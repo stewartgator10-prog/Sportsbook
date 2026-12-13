@@ -1,8 +1,9 @@
 // Usage guards for the paid odds feeds. Every paid call goes through meteredFetch(), which:
 //   1. stops all calls while the provider says it's out (re-checked for free once an hour),
 //   2. paces the month: today's share of what's left, weighted toward game days, minus a reserve,
-//   3. lets the most important work spend first when credits are tight:
-//        settle (grading bets) > live (in-game windows) > props > lines (pregame refresh),
+//   3. gives each kind of work its own slice of the day, so whatever runs first can't spend the
+//      others' share: settle (grading bets, may also use the reserve), live (in-game windows),
+//      props (pregame player picks), lines (pregame refresh),
 //   4. records what the provider says is left, and emails at 75% and 90% used.
 //
 // The Odds API reports credits on every response (x-requests-remaining / -used), and has a free
@@ -16,8 +17,9 @@ export const PROVIDERS = {
   odds_api: { label: 'The Odds API', unit: 'credits', minReserve: 30, resetDayEnv: 'ODDS_API_RESET_DAY' },
   sgo: { label: 'Sports Game Odds', unit: 'entities', minReserve: 50, resetDayEnv: 'SGO_RESET_DAY' },
 };
-// share of today's allowance each kind of work may use (settle may also dip into the reserve)
-export const PRIORITY_SHARE = { settle: Infinity, live: 1, props: 0.75, lines: 0.5 };
+// each kind of work's slice of today's allowance (settle may also use the reserve)
+export const SLICES = { settle: 0.15, live: 0.45, props: 0.2, lines: 0.2 };
+const NO_READING_CAP = 10; // before the first reading (a free check normally comes first)
 export const ALERT_LEVELS = [75, 90];
 const PAUSE_MS = 60 * 60_000; // out of credits: check again (free) in an hour
 const SGO_CHECK_MS = 15 * 60_000; // SGO usage endpoint: at most every 15 minutes
@@ -66,24 +68,33 @@ export function todayFraction(now, resetDay = 1) {
   return total ? today / total : 1;
 }
 
+export const reserveOf = (provider, total) => Math.max(PROVIDERS[provider].minReserve, Math.ceil((total || 0) * 0.05));
+
+// Today's allowance (before slicing): today's weighted share of what was left at the start of the
+// day, above the reserve.
+export function allowanceOf(row, { provider, now = Date.now(), resetDay = 1 }) {
+  if (row?.remaining == null) return null;
+  const today = etDay(now);
+  const start = row.day === today && row.day_start_remaining != null ? row.day_start_remaining : row.remaining;
+  return Math.max(0, start - reserveOf(provider, row.plan_total || row.remaining)) * todayFraction(now, resetDay);
+}
+
 // Can this call go ahead? → { ok, cap, reason }. `row` is the provider's bbc_api_usage row.
-// cap = the most today's spending may reach for this priority (passed to bbc_api_take).
+// cap = the most this priority may spend today (passed to bbc_api_take, which checks atomically).
 export function decide(row, { provider, priority, cost, now = Date.now(), resetDay = 1 }) {
   const cfg = PROVIDERS[provider];
   if (row?.paused_until && new Date(row.paused_until).getTime() > now) return { ok: false, reason: row.pause_reason || 'out of credits' };
   const remaining = row?.remaining;
-  if (remaining == null) return { ok: true, cap: Number.MAX_SAFE_INTEGER, reason: 'no reading yet' };
-  if (remaining < cost) return { ok: false, reason: 'out of credits' };
-  const total = row.plan_total || remaining;
-  const reserve = Math.max(cfg.minReserve, Math.ceil(total * 0.05));
   const today = etDay(now);
-  const spentToday = row.day === today ? row.day_spent || 0 : 0;
-  if (priority === 'settle') return { ok: true, cap: spentToday + remaining };
-  if (remaining - cost < reserve) return { ok: false, reason: `holding the last ${reserve} ${cfg.unit} for settling bets` };
-  const start = row.day === today && row.day_start_remaining != null ? row.day_start_remaining : remaining;
-  const allowance = Math.max(0, start - reserve) * todayFraction(now, resetDay);
-  const cap = Math.floor(allowance * (PRIORITY_SHARE[priority] ?? 0.5));
-  if (spentToday + cost > cap) return { ok: false, reason: `today's ${priority} share is used (${spentToday}/${cap} ${cfg.unit})` };
+  const spent = row?.day === today ? Number(row.day_by?.[priority]) || 0 : 0;
+  if (remaining == null) return spent + cost <= NO_READING_CAP ? { ok: true, cap: NO_READING_CAP } : { ok: false, reason: 'no usage reading yet' };
+  if (remaining < cost) return { ok: false, reason: 'out of credits' };
+  const reserve = reserveOf(provider, row.plan_total || remaining);
+  const slice = Math.floor(allowanceOf(row, { provider, now, resetDay }) * (SLICES[priority] ?? SLICES.lines));
+  // settling bets: its own slice plus the reserve; everything else stops at the reserve
+  if (priority !== 'settle' && remaining - cost < reserve) return { ok: false, reason: `holding the last ${reserve} ${cfg.unit} for settling bets` };
+  const cap = priority === 'settle' ? slice + reserve : slice;
+  if (spent + cost > cap) return { ok: false, reason: `today's ${priority} share is used (${spent}/${cap} ${cfg.unit})` };
   return { ok: true, cap };
 }
 
@@ -106,18 +117,26 @@ async function loadRow(sb, provider) {
   return { provider, day_spent: 0, alerts: {} };
 }
 
-// What the provider says is left. A jump up means a reset or a top-up: clear the pause and the
-// alerts, and start today's count from the new balance.
+// Was this reading a reset or a top-up? Only the provider's own numbers count (our SGO estimates
+// drift): the plan got bigger, or its "used" count went down.
+export function isTopUp(row, { remaining, used }) {
+  if (used == null || Number.isNaN(used) || row?.provider_used == null) return false;
+  const total = remaining + used;
+  return (row.plan_total != null && total > row.plan_total) || used < row.provider_used - 5;
+}
+
+// What the provider says is left. A reset or top-up clears the pause and the alerts, and starts
+// today's count from the new balance.
 export async function recordReading(sb, provider, { remaining, used }) {
   if (remaining == null || Number.isNaN(remaining)) return;
   const row = await loadRow(sb, provider);
   const now = Date.now();
   const patch = { remaining, remaining_at: new Date(now).toISOString(), updated_at: new Date(now).toISOString() };
-  if (used != null && !Number.isNaN(used)) patch.plan_total = remaining + used;
-  const toppedUp = row.remaining != null && remaining > row.remaining + 20;
-  if (toppedUp) Object.assign(patch, { paused_until: null, pause_reason: null, alerts: {}, day_start_remaining: remaining, day_spent: 0, day: etDay(now) });
+  if (used != null && !Number.isNaN(used)) Object.assign(patch, { plan_total: remaining + used, provider_used: used });
+  const toppedUp = isTopUp(row, { remaining, used });
+  if (toppedUp) Object.assign(patch, { paused_until: null, pause_reason: null, alerts: {}, day_start_remaining: remaining, day_spent: 0, day_by: {}, day: etDay(now) });
   if (remaining <= 0) Object.assign(patch, { paused_until: new Date(now + PAUSE_MS).toISOString(), pause_reason: 'out of credits' });
-  else if (row.paused_until && new Date(row.paused_until).getTime() > now && !toppedUp && row.pause_reason === 'out of credits') {
+  else if (row.paused_until && new Date(row.paused_until).getTime() > now && !toppedUp && remaining >= PROVIDERS[provider].minReserve) {
     Object.assign(patch, { paused_until: null, pause_reason: null });
   }
   await sb.from('bbc_api_usage').update(patch).eq('provider', provider);
@@ -138,10 +157,10 @@ export async function recordReading(sb, provider, { remaining, used }) {
   }
 }
 
-async function pause(sb, provider, reason) {
+async function pause(sb, provider, reason, ms = PAUSE_MS) {
   await sb
     .from('bbc_api_usage')
-    .update({ paused_until: new Date(Date.now() + PAUSE_MS).toISOString(), pause_reason: reason, updated_at: new Date().toISOString() })
+    .update({ paused_until: new Date(Date.now() + ms).toISOString(), pause_reason: reason, updated_at: new Date().toISOString() })
     .eq('provider', provider);
 }
 
@@ -171,7 +190,8 @@ export const readOddsHeaders = (res) => ({
   used: res.headers.get('x-requests-used') == null ? null : Number(res.headers.get('x-requests-used')),
 });
 
-const OUT = /OUT_OF_USAGE|quota|usage limit|rate limit|\b429\b/i;
+const OUT = /OUT_OF_USAGE|quota|usage limit|exceeded.*(month|plan)/i;
+const RATE_LIMIT_MS = 2 * 60_000;
 
 // The gate. `cost` is the expected credits (Odds API: markets × regions) or entities (SGO).
 // Throws BudgetError when the call shouldn't happen; otherwise makes it and records the result.
@@ -187,7 +207,7 @@ export async function meteredFetch(provider, priority, cost, url, init, { sb = a
   }
   const verdict = decide(row, { provider, priority, cost, now, resetDay: resetDayOf(provider) });
   if (!verdict.ok) throw new BudgetError(provider, verdict.reason);
-  const { data: took } = await sb.rpc('bbc_api_take', { p_provider: provider, p_cost: cost, p_cap: Math.min(verdict.cap, 2_000_000_000), p_today: etDay(now) });
+  const { data: took } = await sb.rpc('bbc_api_take', { p_provider: provider, p_priority: priority, p_cost: cost, p_cap: Math.min(verdict.cap, 2_000_000_000), p_today: etDay(now) });
   if (took === false) throw new BudgetError(provider, `today's ${priority} share is used`);
   const res = await fetch(url, init);
   if (provider === 'odds_api') {
@@ -196,23 +216,19 @@ export async function meteredFetch(provider, priority, cost, url, init, { sb = a
   }
   if (!res.ok) {
     const body = await res.clone().text().catch(() => '');
-    if (OUT.test(body) || res.status === 429 || (provider === 'odds_api' && res.status === 401 && /usage|quota|credits/i.test(body))) {
-      await pause(sb, provider, 'out of credits');
-    }
+    // out for the month: stop (re-checked hourly, for free). A per-minute rate limit with credits
+    // left: back off for a couple of minutes instead.
+    if (OUT.test(body) || (provider === 'odds_api' && res.status === 401 && /usage|quota|credits/i.test(body))) await pause(sb, provider, 'out of credits');
+    else if (res.status === 429) await pause(sb, provider, 'rate limited', RATE_LIMIT_MS);
   }
   return res;
 }
 
-// SGO bills per event returned: once a response is in, true up today's count with the real number.
-export async function noteEntities(estimated, actual, { sb = adminClient() } = {}) {
-  if (!sb || actual === estimated) return;
-  const row = await loadRow(sb, 'sgo');
-  const today = etDay();
-  if (row.day !== today) return;
-  await sb
-    .from('bbc_api_usage')
-    .update({ day_spent: Math.max(0, (row.day_spent || 0) + actual - estimated), remaining: row.remaining == null ? null : Math.max(0, row.remaining - actual) })
-    .eq('provider', 'sgo');
+// SGO bills per event returned: once a response is in, true up today's count with the real number
+// (in one statement, so other phones' takes aren't lost).
+export async function noteEntities(priority, estimated, actual, { sb = adminClient() } = {}) {
+  if (!sb || env('USAGE_GUARD') === 'off') return;
+  await sb.rpc('bbc_api_adjust', { p_provider: 'sgo', p_priority: priority, p_delta: actual - estimated, p_actual: actual, p_today: etDay() });
 }
 
 // Is there room for this kind of work right now? (No spending; for the board's "Go live" button.)
@@ -232,8 +248,8 @@ export async function usageReport({ sb = adminClient() } = {}) {
     const provider = row.provider;
     const resetDay = resetDayOf(provider);
     const today = etDay();
-    const start = row.day === today && row.day_start_remaining != null ? row.day_start_remaining : row.remaining;
-    const reserve = row.plan_total || row.remaining ? Math.max(PROVIDERS[provider].minReserve, Math.ceil((row.plan_total || row.remaining) * 0.05)) : null;
+    const allowance = allowanceOf(row, { provider, resetDay });
+    const reserve = row.remaining == null ? null : reserveOf(provider, row.plan_total || row.remaining);
     out[provider] = {
       unit: PROVIDERS[provider].unit,
       remaining: row.remaining,
@@ -241,7 +257,9 @@ export async function usageReport({ sb = adminClient() } = {}) {
       used_pct: row.plan_total && row.remaining != null ? Math.round(((row.plan_total - row.remaining) / row.plan_total) * 100) : null,
       as_of: row.remaining_at,
       spent_today: row.day === today ? row.day_spent : 0,
-      todays_allowance: start == null ? null : Math.floor(Math.max(0, start - reserve) * todayFraction(Date.now(), resetDay)),
+      spent_today_by: row.day === today ? row.day_by : {},
+      todays_allowance: allowance == null ? null : Math.floor(allowance),
+      todays_slices: allowance == null ? null : Object.fromEntries(Object.entries(SLICES).map(([k, f]) => [k, Math.floor(allowance * f) + (k === 'settle' ? reserve : 0)])),
       reserve,
       resets_on: nextReset(Date.now(), resetDay),
       paused: row.paused_until && new Date(row.paused_until) > new Date() ? { until: row.paused_until, reason: row.pause_reason } : null,

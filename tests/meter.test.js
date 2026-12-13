@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alertsDue, dayWeight, decide, nextReset, todayFraction } from '../netlify/lib/meter.mjs';
+import { SLICES, alertsDue, dayWeight, decide, isTopUp, nextReset, todayFraction } from '../netlify/lib/meter.mjs';
+import { paidSettleDue } from '../netlify/lib/grading.mjs';
 
 // Sunday Dec 13, 2026, 6pm ET
 const SUN = Date.parse('2026-12-13T23:00:00Z');
@@ -29,23 +30,51 @@ test("today's share of what's left: a Sunday gets twice a Tuesday", () => {
 
 const row = (o) => ({ remaining: 1000, plan_total: 20000, day: '2026-12-13', day_start_remaining: 1100, day_spent: 0, ...o });
 
-test('pacing: lower priorities stop first, settling bets never waits on pacing', () => {
+test('pacing: each kind of work has its own slice of the day', () => {
   const opts = { provider: 'odds_api', cost: 3, now: SUN, resetDay: 20 };
-  // reserve = max(30, 5% of 20000) = 1000 → nothing to pace with but settle can still go
+  // reserve = max(30, 5% of 20000) = 1000 → nothing to pace with, but settle has the reserve
   assert.equal(decide(row(), { ...opts, priority: 'lines' }).ok, false);
   assert.equal(decide(row(), { ...opts, priority: 'settle' }).ok, true);
-  // a smaller plan: reserve 30, allowance (1100-30) * 2/11 ≈ 194
+  // a 500 plan: reserve 30, today's allowance (1100-30) * 2/11
   const small = row({ plan_total: 500 });
+  const allowance = 1070 * (2 / 11);
   const cap = (p) => decide(small, { ...opts, priority: p }).cap;
-  assert.equal(cap('live'), Math.floor(1070 * (2 / 11)));
-  assert.equal(cap('props'), Math.floor(1070 * (2 / 11) * 0.75));
-  assert.equal(cap('lines'), Math.floor(1070 * (2 / 11) * 0.5));
-  // spent most of today: lines stop, live still goes
-  const busy = row({ plan_total: 500, day_spent: 120 });
-  assert.equal(decide(busy, { ...opts, priority: 'lines' }).ok, false);
-  assert.equal(decide(busy, { ...opts, priority: 'live' }).ok, true);
+  assert.equal(cap('live'), Math.floor(allowance * SLICES.live));
+  assert.equal(cap('props'), Math.floor(allowance * SLICES.props));
+  assert.equal(cap('lines'), Math.floor(allowance * SLICES.lines));
+  assert.equal(cap('settle'), Math.floor(allowance * SLICES.settle) + 30);
+  // lines used up their slice: lines stop, live's slice is untouched
+  const linesDone = row({ plan_total: 500, day_by: { lines: cap('lines') } });
+  assert.equal(decide(linesDone, { ...opts, priority: 'lines' }).ok, false);
+  assert.equal(decide(linesDone, { ...opts, priority: 'live' }).ok, true);
   // yesterday's spending doesn't count today
-  assert.equal(decide(row({ plan_total: 500, day: '2026-12-12', day_spent: 999 }), { ...opts, priority: 'lines' }).ok, true);
+  assert.equal(decide(row({ plan_total: 500, day: '2026-12-12', day_by: { lines: 999 } }), { ...opts, priority: 'lines' }).ok, true);
+});
+
+test('settling bets: its slice plus the reserve, then it waits too', () => {
+  const opts = { provider: 'odds_api', cost: 1, now: SUN, resetDay: 20, priority: 'settle' };
+  const r = row({ plan_total: 500, remaining: 40, day_start_remaining: 40 });
+  // allowance (40-30)*2/11 → slice 0, + reserve 30
+  assert.equal(decide({ ...r, day_by: { settle: 29 } }, opts).ok, true);
+  assert.equal(decide({ ...r, day_by: { settle: 30 } }, opts).ok, false);
+});
+
+test('a top-up is read from the provider, not from our estimates', () => {
+  const r = { remaining: 100, plan_total: 2500, provider_used: 2400 };
+  assert.equal(isTopUp(r, { remaining: 140, used: 2360 }), true); // its used count went down: reset
+  assert.equal(isTopUp(r, { remaining: 102, used: 2398 }), false); // our estimate was just off
+  assert.equal(isTopUp({ ...r, plan_total: 500 }, { remaining: 20000, used: 0 }), true); // bigger plan
+  assert.equal(isTopUp({ remaining: 5 }, { remaining: 400, used: 100 }), false); // no earlier reading
+});
+
+test('paid settle attempts back off and stop', () => {
+  const now = Date.parse('2026-12-13T23:00:00Z');
+  const g = (o) => ({ commence_time: '2026-12-13T18:00:00Z', ...o });
+  assert.equal(paidSettleDue(g({}), now), true);
+  assert.equal(paidSettleDue(g({ settle_attempts: 2, settle_next_at: new Date(now + 60_000).toISOString() }), now), false);
+  assert.equal(paidSettleDue(g({ settle_attempts: 2, settle_next_at: new Date(now - 60_000).toISOString() }), now), true);
+  assert.equal(paidSettleDue(g({ settle_attempts: 6 }), now), false); // gave up
+  assert.equal(paidSettleDue(g({ commence_time: '2026-12-10T17:00:00Z' }), now), false); // 3+ days old
 });
 
 test('out of credits: everything stops, settle included, until the provider says otherwise', () => {
@@ -54,8 +83,9 @@ test('out of credits: everything stops, settle included, until the provider says
   const paused = row({ paused_until: new Date(SUN + 600_000).toISOString(), pause_reason: 'out of credits' });
   assert.deepEqual(decide(paused, { ...opts, priority: 'settle' }), { ok: false, reason: 'out of credits' });
   assert.equal(decide(row({ paused_until: new Date(SUN - 1).toISOString() }), { ...opts, priority: 'settle' }).ok, true);
-  // no reading yet: let it through (the response will tell us)
+  // no reading yet: a little, until the provider tells us
   assert.equal(decide({}, { ...opts, priority: 'lines' }).ok, true);
+  assert.equal(decide({ day: '2026-12-13', day_by: { lines: 10 } }, { ...opts, priority: 'lines' }).ok, false);
 });
 
 test('SGO: reserve of 50 entities for settling', () => {
@@ -92,13 +122,14 @@ function usageDb(rows) {
       upsert: async () => ({}),
       update: (patch) => ({ eq: async (_k, v) => (Object.assign(t[v], patch), {}) }),
     }),
-    rpc: async (_name, { p_provider, p_cost, p_cap, p_today }) => {
+    rpc: async (_name, { p_provider, p_priority, p_cost, p_cap, p_today }) => {
       const r = t[p_provider];
       if (r.paused_until && new Date(r.paused_until) > new Date()) return { data: false };
-      const spent = r.day === p_today ? r.day_spent : 0;
-      if (spent + p_cost > p_cap) return { data: false };
-      if (r.day !== p_today) r.day_start_remaining = r.remaining;
-      Object.assign(r, { day: p_today, day_spent: spent + p_cost });
+      const by = r.day === p_today ? { ...(r.day_by || {}) } : {};
+      if ((by[p_priority] || 0) + p_cost > p_cap) return { data: false };
+      if (r.day !== p_today) Object.assign(r, { day_start_remaining: r.remaining, day_spent: 0 });
+      by[p_priority] = (by[p_priority] || 0) + p_cost;
+      Object.assign(r, { day: p_today, day_spent: (r.day === p_today ? r.day_spent : 0) + p_cost, day_by: by });
       return { data: true };
     },
   };

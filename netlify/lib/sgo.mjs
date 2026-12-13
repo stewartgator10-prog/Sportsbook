@@ -62,7 +62,7 @@ async function sgo(path, priority, estimate) {
   if (!res.ok) throw new Error(`Sports Game Odds ${res.status}: ${(await res.text()).slice(0, 160)}`);
   const j = await res.json();
   const data = j?.data || [];
-  await noteEntities(estimate, data.length).catch(() => {});
+  await noteEntities(priority, estimate, data.length).catch(() => {});
   return data;
 }
 
